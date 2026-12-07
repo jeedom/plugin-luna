@@ -12,6 +12,10 @@
 - Sur cette image, le plugin ne modifie plus le système (pas de patch, ni de `/etc/hosts`, ni de sources APT) et masque la restauration d'usine, remplacée par le flash USB
 - L'anneau lumineux propose le mode *Automatique (batterie)* sur cette image
 - Le script de failover détecte le port Ethernet de l'image Debian 13
+- Image Debian 13 : le failover suit l'interface 4G de NetworkManager (QMI) au lieu de `ppp0`, qui n'y existe pas
+- Les SMS utilisent le modem présent, quel que soit son numéro dans ModemManager après une relance du modem
+- `jeedomLTE` attend jusqu'à 60 s que le modem apparaisse au démarrage avant de le redémarrer, et ses fichiers sont mis à jour avec le plugin
+- Image Debian 13 : l'onglet LoRa reste affiché quand la détection du concentrateur échoue, avec un bouton pour la relancer
 
 # 21/09/2026
 

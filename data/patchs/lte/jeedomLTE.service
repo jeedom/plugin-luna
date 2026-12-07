@@ -1,6 +1,6 @@
 [Unit]
 Description=Jeedom LTE Management Service
-After=network.target
+After=network.target ModemManager.service
 
 [Service]
 Type=simple

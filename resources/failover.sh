@@ -18,6 +18,14 @@ if [ -x /usr/libexec/luna-control ]; then
 fi
 WIFI_CONN=""  # Le nom de la connexion WiFi sera détecté automatiquement
 LTE_CONN="JeedomLTE"
+# Modem 4G : ppp0 et son lien série sur le système d'usine. Sur Debian 13,
+# NetworkManager le pilote en QMI : l'interface (wwu1u1i4…) n'existe qu'une fois
+# JeedomLTE active, elle est donc relue à chaque tour.
+LTE_IF=ppp0
+LTE_TTY=/dev/ttyUSB-LTE-Quectel
+if [ -x /usr/libexec/luna-control ]; then
+    LTE_TTY=/dev/ttyLuna-Lte
+fi
 
 # Metrics de base pour les connexions
 ETH_METRIC=100
@@ -37,6 +45,16 @@ max_attempts=5  # Nombre maximal de tentatives
 # Fonction pour obtenir le nom de la connexion WiFi active
 function get_active_wifi() {
     WIFI_CONN=$(nmcli -t -f NAME,DEVICE connection show --active | grep wlan | cut -d: -f1)
+}
+
+# Interface de données du modem sur Debian 13 (ppp0 en attendant la connexion)
+function get_lte_iface() {
+    [ -x /usr/libexec/luna-control ] || return 0
+    local dev
+    dev=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == "gsm" {print $1; exit}')
+    LTE_IF=""
+    [ -n "$dev" ] && LTE_IF=$(nmcli -g GENERAL.IP-IFACE device show "$dev" 2>/dev/null)
+    LTE_IF=${LTE_IF:-ppp0}
 }
 
 # Fonction pour tester la connectivité Internet sur une connexion
@@ -69,7 +87,7 @@ function update_metrics() {
                     nmcli connection modify "$WIFI_CONN" ipv4.route-metric "$WIFI_METRIC"
                     nmcli connection up "$WIFI_CONN"
                     ;;
-                ppp0)
+                "$LTE_IF")
                     nmcli connection modify "$LTE_CONN" ipv4.route-metric "$LTE_METRIC"
                     nmcli connection up "$LTE_CONN"
                     ;;
@@ -85,7 +103,7 @@ function update_metrics() {
                     nmcli connection modify "$WIFI_CONN" ipv4.route-metric "$((WIFI_METRIC + PENALTY_METRIC))"
                     nmcli connection up "$WIFI_CONN"
                     ;;
-                ppp0)
+                "$LTE_IF")
                     nmcli connection modify "$LTE_CONN" ipv4.route-metric "$((LTE_METRIC + PENALTY_METRIC))"
                     nmcli connection up "$LTE_CONN"
                     ;;
@@ -137,9 +155,9 @@ check_modem() {
     if [[ "$modem" == *"ModemManager"* ]]; then
         echo "Modem exists in ModemManager."
     else
-        # Vérifie si /dev/ttyUSB-LTE-Quectel existe
-        if [[ -L "/dev/ttyUSB-LTE-Quectel" ]]; then
-            echo "Device /dev/ttyUSB-LTE-Quectel is present."
+        # Vérifie si $LTE_TTY existe
+        if [[ -L "$LTE_TTY" ]]; then
+            echo "Device $LTE_TTY is present."
 
             # reboot la box suite à un compteur
             echo "Checking modem (attempt $((attempts + 1))/$max_attempts): $modem"
@@ -149,7 +167,7 @@ check_modem() {
             ((attempts++))
             return 1  # Modem détecté et lien présent
         else
-            echo "Device /dev/ttyUSB-LTE-Quectel is missing."
+            echo "Device $LTE_TTY is missing."
             # pas de 4G
             return 2  # Modem détecté mais lien manquant
         fi
@@ -163,6 +181,7 @@ check_modem() {
 while true; do
     # Mise à jour du nom de la connexion WiFi active
     get_active_wifi
+    get_lte_iface
     
     # Vérification de la connectivité pour chaque connexion
     if check_internet "$ETH_IF"; then
@@ -181,7 +200,7 @@ while true; do
         wifi_status=2
     fi
     
-    if check_internet "ppp0"; then
+    if check_internet "$LTE_IF"; then
         lte_status=0
     else
         lte_status=1
@@ -191,7 +210,7 @@ while true; do
     # Mettre à jour les métriques uniquement si le statut a changé
     update_metrics "$ETH_IF" "$eth_status" "$prev_eth_status"
     update_metrics "wlan0" "$wifi_status" "$prev_wifi_status"
-    update_metrics "ppp0" "$lte_status" "$prev_lte_status"
+    update_metrics "$LTE_IF" "$lte_status" "$prev_lte_status"
     
     # Basculer vers la meilleure interface disponible uniquement si nécessaire
     switch_interface "$eth_status" "$wifi_status" "$lte_status"
