@@ -6,5 +6,8 @@ echo "Post installation de l'installation/mise à jour des dépendances Luna"
 BASEDIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 
 cd $BASEDIR
-cd dsled
-sudo make
+# The Debian 13 image drives the ring through /usr/libexec/luna-control.
+if [ ! -x /usr/libexec/luna-control ]; then
+	cd dsled
+	sudo make
+fi

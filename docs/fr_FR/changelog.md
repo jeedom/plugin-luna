@@ -6,6 +6,13 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 07/12/2026
+
+- Prise en charge de la nouvelle image Debian 13 de la Luna (native) : batterie, anneau lumineux, carte micro-SD, Ethernet (`end0`), LoRa (relais `luna-lora` de l'image) et 4G
+- Sur cette image, le plugin ne modifie plus le système (pas de patch, ni de `/etc/hosts`, ni de sources APT) et masque la restauration d'usine, remplacée par le flash USB
+- L'anneau lumineux propose le mode *Automatique (batterie)* sur cette image
+- Le script de failover détecte le port Ethernet de l'image Debian 13
+
 # 21/09/2026
 
 - Correction des sources Debian pour l'installation des dépendances de plugins

@@ -76,7 +76,8 @@ function printEqLogic(_eqLogic) {
     success: function(_interfaces) {
       console.log('interfaces', _interfaces) 
       _interfaces.forEach(function(_interface) {
-          if(_interface.ifname == 'eth0'){
+          // eth0 on the factory system, end0 on the Debian 13 image
+          if(_interface.ifname == 'eth0' || /^en/.test(_interface.ifname)){
               changeInformation('.macLan', _interface.address)
               _interface.addr_info.forEach(function(_addr_info) {
                 if(_addr_info.family == 'inet'){

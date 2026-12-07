@@ -58,6 +58,7 @@ $batteryPourcentage = luna::batteryPourcentage();
     </div>
     <!-- =============================================== -->
 
+    <?php if (!luna::isNativeImage()) { ?>
     <!-- === Factory reset par bouton === -->
     <legend><i class="fas fa-power-off"></i> {{Factory reset par bouton}}</legend>
     <div class="form-group">
@@ -72,6 +73,7 @@ $batteryPourcentage = luna::batteryPourcentage();
         </span>
       </div>
     </div>
+    <?php } ?>
     <!-- =============================================== -->
 
     <!-- === Failover script === -->

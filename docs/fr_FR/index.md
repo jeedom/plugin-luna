@@ -24,6 +24,17 @@ Si elle ne clignote pas :
 - Veuillez contacter Domadoo via le lien suivant; l'équipe Domadoo vous fournira une étiquette de retour et vous réexpédiera une Luna correctement flashée :
 <https://www.domadoo.fr/rma>
 
+# Image Debian 13 (Jeedom natif)
+
+Sur une Luna flashée avec l'image Debian 13 « Jeedom natif », le plugin est préinstallé.
+Il détecte cette image et pilote le matériel avec les outils qu'elle fournit, sans modifier le système :
+
+- **Batterie et anneau** : commandes de l'image (`/usr/libexec/luna-control`). L'anneau propose en plus le mode *Automatique (batterie)*.
+- **Carte micro-SD** : insérer une carte déjà formatée en ext4. Les sauvegardes vont dans `/mnt/lunasd/jeedom-backup`. Le partitionnement depuis le plugin n'est pas disponible.
+- **LoRa** : le packet forwarder est fourni par l'image (service `luna-lora`). L'onglet affiche son état et l'EUI de la passerelle, repris automatiquement par le plugin LNS.
+- **4G** : le plugin installe le service `jeedomLTE`, qui alimente le modem comme sur l'ancien système.
+- **Restore** et **Factory reset par bouton** ne sont pas disponibles : la Luna se réinstalle par flash USB.
+
 # Les fonctionnalités du plugin Luna
 
 > USB Fix

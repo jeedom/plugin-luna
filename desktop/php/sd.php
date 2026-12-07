@@ -22,7 +22,10 @@ if ($isMountedSD == 0) {
 } else {
 	$MountedSD = '<i class="icon_green fas fa-check"></i>';
 }
-if ($checkPartitionSD == 0) {
+if (luna::isNativeImage()) {
+	// udev only exposes an SD card already formatted in ext3 or ext4.
+	$PartitionSD = '<i class="icon_green fas fa-check"></i>';
+} else if ($checkPartitionSD == 0) {
 	$PartitionSD = '<i class="icon_red fas fa-times"></i>
 	<a class="btn" id="bt_partitionSD">
 	<i class="fas fa-redo"></i>
@@ -64,6 +67,9 @@ if ($checkPartitionSD == 0) {
 			<div class="col-sm-5">
 				<h3> <b>{{Carte SD détectée}}</b> : <?php echo $PresenceSD; ?></h3><br />
 				<?php if ($presentSD == 0) {
+					if (luna::isNativeImage()) {
+						echo '<div class="alert alert-info">{{Insérer une carte micro-SD formatée en ext4 (carte entière ou première partition).}}</div>';
+					}
 					echo '<h4> <b>{{refresh}}</b> : <a class="btn" id="bt_refresh_sd"> <i class="fas fa-redo"></i></a> </h4>';
 				} else { ?>
 					<h4> <b>{{Partition}}</b> : <?php echo $PartitionSD; ?></h4>
