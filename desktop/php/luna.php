@@ -75,7 +75,7 @@ sendVarToJS('isLte', $isLte);
 			}
 			?>
 			<?php
-			if (luna::detectedLora()) {
+			if (luna::loraTabVisible()) {
 				echo '<li role="presentation"><a href="#LORAtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-satellite-dish"></i> Lora</a></li>';
 			}
 			?>

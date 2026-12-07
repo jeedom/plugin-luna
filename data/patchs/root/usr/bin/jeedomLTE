@@ -110,6 +110,12 @@ case "$1" in
         restart_modem
         ;;
     *)
+        # At boot the modem enumerates after this service starts: give it up to
+        # 60 s before the first power cycle.
+        for wait in $(seq 1 12); do
+            _modem_exists || break
+            sleep 5
+        done
         while true
         do
             debug_log "Start loop."

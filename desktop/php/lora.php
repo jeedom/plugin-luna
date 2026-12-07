@@ -49,6 +49,19 @@ if (luna::detectedLora()) {
 					<h4><b>{{Gateway UID}}</b> : <?php echo config::byKey('gatewayUID', 'luna', null); ?></h4>
 				</div>
 			<?php
+			} elseif (luna::isNativeImage()) {
+			?>
+				<div class="col-sm-6">
+					<div class="alert alert-warning">
+						<i class="fas fa-exclamation-triangle"></i>
+						{{Aucun concentrateur LoRa détecté. Si votre Luna possède un module LoRa, relancez la détection ; en cas d'échec, consultez}} <code>journalctl -u luna-lora.service</code>.
+					</div>
+					<a class="btn btn-warning" id="bt_reconfig_lora">
+						<i class="fas fa-sync"></i>
+						<span class="hidden-xs"> {{Relancer la détection}}</span>
+					</a>
+				</div>
+			<?php
 			} else {
 			?>
 				<div class="alert alert-warning">

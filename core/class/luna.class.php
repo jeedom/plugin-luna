@@ -98,16 +98,20 @@ class luna extends eqLogic {
   public static function installNative($_type) {
     log::add(__CLASS__, 'info', __('Image Debian 13 détectée : configuration système gérée par l\'image', __FILE__));
     // Only the LTE watchdog comes from the plugin, as on the factory system.
-    if (!file_exists('/etc/systemd/system/jeedomLTE.service')) {
-      exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../data/patchs/root/usr/bin/jeedomLTE') . ' /usr/bin/jeedomLTE');
-      exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../data/patchs/lte/jeedomLTE.service') . ' /etc/systemd/system/jeedomLTE.service');
-      exec('sudo systemctl daemon-reload');
+    // Refresh the files on each update; enable only once, since the watchdog
+    // disables itself on a Luna without modem.
+    $firstInstall = !file_exists('/etc/systemd/system/jeedomLTE.service');
+    exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../data/patchs/root/usr/bin/jeedomLTE') . ' /usr/bin/jeedomLTE');
+    exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../data/patchs/lte/jeedomLTE.service') . ' /etc/systemd/system/jeedomLTE.service');
+    exec('sudo systemctl daemon-reload');
+    if ($firstInstall) {
       exec('sudo systemctl enable jeedomLTE.service');
     }
     exec('sudo systemctl start --no-block jeedomLTE.service');
     exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../resources/failover.sh') . ' /usr/local/bin/failover.sh');
     exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../resources/failover.service') . ' /etc/systemd/system/failover.service');
     exec('sudo systemctl daemon-reload');
+    exec('sudo systemctl try-restart failover.service');
     luna::installLora();
     luna::checkLunaLte(false);
   }
@@ -357,10 +361,6 @@ class luna extends eqLogic {
     }
     if (self::isNativeImage()) {
       luna::detectedLora();
-    }
-    $isLte = config::byKey('isLte', 'luna', null);
-    if ($isLte == 'LTE') {
-      $TTYLTE = exec('sudo find /sys/devices/platform/ -name "ttyUSB*" | grep "2-1\.1\/" | grep "2-1\.1:1\.2" | grep -v "tty\/"');
     }
   }
 
@@ -960,6 +960,15 @@ class luna extends eqLogic {
     return $UID;
   }
 
+  /* Every native Luna has the SPI bus: keep the LoRa tab, and its retry button,
+   * when a probe failed, instead of hiding a module that is present. */
+  public static function loraTabVisible() {
+    if (self::isNativeImage()) {
+      return file_exists('/dev/spidev0.0');
+    }
+    return luna::detectedLora();
+  }
+
   public static function detectedLora() {
     if (self::isNativeImage()) {
       // luna-lora.service records the concentrator EUI once it has found it.
@@ -1070,7 +1079,11 @@ class luna extends eqLogic {
       if ($code != 0) {
         throw new Exception(__('Le relais LoRa n\'a pas démarré, voir journalctl -u luna-lora.service', __FILE__));
       }
-      return luna::detectedLora();
+      // A failed probe skips the service without error: report it.
+      if (!luna::detectedLora()) {
+        throw new Exception(__('Aucun concentrateur LoRa détecté, voir journalctl -u luna-lora.service', __FILE__));
+      }
+      return true;
     }
     shell_exec('sudo systemctl disable --now lora.service > /dev/null 2>/dev/null &');
     $UID = exec('cd /usr/bin/lora && sudo ./chip_id -d /dev/spidev32766.0 | grep -io "concentrator EUI: 0x*[0-9a-fA-F][0-9a-fA-F]*\+"');
@@ -1431,7 +1444,7 @@ class luna extends eqLogic {
   }
 
   public static function listSMS() {
-    $list = shell_exec('sudo mmcli -m 0 --messaging-list-sms');
+    $list = shell_exec('sudo mmcli -m any --messaging-list-sms');
     $list = explode("\n", $list);
     $listSMS = [];
     foreach ($list as $sms) {
@@ -1480,11 +1493,13 @@ class luna extends eqLogic {
   }
 
   public static function deleteSMS($sms) {
-    shell_exec('sudo mmcli -s ' . $sms . ' --messaging-delete-sms=' . $sms);
+    shell_exec('sudo mmcli -m any --messaging-delete-sms=' . (int) $sms);
   }
 
   public static function sendSMS($number, $text) {
-    $sms = shell_exec('sudo mmcli -m 0 --messaging-create-sms="text=\'' . $text . '\',number=\'' . $number . '\'"');
+    // ModemManager renumbers the modem after each USB reset: use whichever is present.
+    $create = "text='" . str_replace("'", "’", $text) . "',number='" . preg_replace('/[^0-9+]/', '', $number) . "'";
+    $sms = shell_exec('sudo mmcli -m any --messaging-create-sms=' . escapeshellarg($create));
     log::add(__CLASS__, 'debug', 'SMS > ' . $sms);
     if (preg_match('/\/org\/freedesktop\/ModemManager1\/SMS\/[0-9]+/', $sms)) {
       log::add(__CLASS__, 'debug', 'SMS > OK');

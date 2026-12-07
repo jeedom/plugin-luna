@@ -142,6 +142,8 @@ $('#bt_reconfig_lora')
                   message: '{{Le packet forwarder a été reconfiguré avec succès !}}',
                   level: 'success'
                 })
+                // Show the gateway EUI and the service state
+                setTimeout(function () { window.location.reload() }, 1500)
               }
             })
           }
