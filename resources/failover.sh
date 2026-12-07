@@ -6,7 +6,16 @@ PING_COUNT=3
 WAIT_TIME=60  # Temps d'attente entre chaque vérification (en secondes)
 
 # Connexions NetworkManager (les noms des connexions)
+# Port filaire : eth0 et "Wired connection 1" sur le système d'usine,
+# end0 et le profil de l'image sur Debian 13.
+ETH_IF=eth0
 ETH_CONN="Wired connection 1"
+if [ -x /usr/libexec/luna-control ]; then
+    ETH_IF=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == "ethernet" && $1 ~ /^en/ {print $1; exit}')
+    ETH_IF=${ETH_IF:-end0}
+    ETH_CONN=$(nmcli -t -f NAME,TYPE connection show | awk -F: '$2 == "802-3-ethernet" {print $1; exit}')
+    ETH_CONN=${ETH_CONN:-Ethernet Luna}
+fi
 WIFI_CONN=""  # Le nom de la connexion WiFi sera détecté automatiquement
 LTE_CONN="JeedomLTE"
 
@@ -52,7 +61,7 @@ function update_metrics() {
         if [ "$status" -eq 0 ]; then
             # Connexion bonne, remettre la métrique à sa valeur par défaut
             case "$iface" in
-                eth0)
+                "$ETH_IF")
                     nmcli connection modify "$ETH_CONN" ipv4.route-metric "$ETH_METRIC"
                     nmcli connection up "$ETH_CONN"
                     ;;
@@ -68,7 +77,7 @@ function update_metrics() {
         elif [ "$status" -eq 1 ]; then
             # Connexion mauvaise, ajouter la pénalité
             case "$iface" in
-                eth0)
+                "$ETH_IF")
                     nmcli connection modify "$ETH_CONN" ipv4.route-metric "$((ETH_METRIC + PENALTY_METRIC))"
                     nmcli connection up "$ETH_CONN"
                     ;;
@@ -156,7 +165,7 @@ while true; do
     get_active_wifi
     
     # Vérification de la connectivité pour chaque connexion
-    if check_internet "eth0"; then
+    if check_internet "$ETH_IF"; then
         eth_status=0
     else
         eth_status=1
@@ -180,7 +189,7 @@ while true; do
     fi
     
     # Mettre à jour les métriques uniquement si le statut a changé
-    update_metrics "eth0" "$eth_status" "$prev_eth_status"
+    update_metrics "$ETH_IF" "$eth_status" "$prev_eth_status"
     update_metrics "wlan0" "$wifi_status" "$prev_wifi_status"
     update_metrics "ppp0" "$lte_status" "$prev_lte_status"
     

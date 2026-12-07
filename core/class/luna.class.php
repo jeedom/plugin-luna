@@ -22,6 +22,97 @@ require_once __DIR__  . '/../../../../core/php/core.inc.php';
 class luna extends eqLogic {
   /*     * *************************Attributs****************************** */
 
+  /* ----- IMAGE NATIVE (Debian 13) ----- */
+  // The Debian 13 native image ships this hardware helper. Its presence selects
+  // the code paths below, the factory Luna system keeps the historical ones.
+  const NATIVE_CONTROL = '/usr/libexec/luna-control';
+  const NATIVE_SD = '/dev/lunabackupsd';
+  const NATIVE_SD_MOUNT = '/mnt/lunasd';
+  const NATIVE_SD_BACKUP = '/mnt/lunasd/jeedom-backup';
+  const NATIVE_LORA_EUI = '/var/lib/luna-lora/gateway-eui';
+  const NATIVE_LORA_SERVICE = 'luna-lora.service';
+  private static $_nativeStatus = null;
+
+  public static function isNativeImage() {
+    return is_executable(self::NATIVE_CONTROL);
+  }
+
+  public static function nativeControl($_action, $_settings = array()) {
+    $process = proc_open(
+      array('sudo', '-n', '--', self::NATIVE_CONTROL, $_action),
+      array(array('pipe', 'r'), array('pipe', 'w'), array('redirect', 1)),
+      $pipes
+    );
+    if (!is_resource($process)) {
+      throw new Exception(__('Impossible de lancer la commande Luna', __FILE__));
+    }
+    fwrite($pipes[0], json_encode((object) $_settings));
+    fclose($pipes[0]);
+    $output = trim(stream_get_contents($pipes[1]));
+    fclose($pipes[1]);
+    if (proc_close($process) !== 0) {
+      throw new Exception($output != '' ? $output : __('La commande Luna a échoué', __FILE__));
+    }
+    if ($_action != 'status') {
+      self::$_nativeStatus = null;
+    }
+    return $output;
+  }
+
+  public static function nativeStatus($_key = null, $_default = null) {
+    if (self::$_nativeStatus === null) {
+      try {
+        self::$_nativeStatus = json_decode(self::nativeControl('status'), true) ?: array();
+      } catch (Exception $e) {
+        log::add(__CLASS__, 'error', __('Lecture de l\'état de la Luna impossible', __FILE__) . ' : ' . $e->getMessage());
+        return $_default;
+      }
+    }
+    if ($_key === null) {
+      return self::$_nativeStatus;
+    }
+    return isset(self::$_nativeStatus[$_key]) ? self::$_nativeStatus[$_key] : $_default;
+  }
+
+  public static function notOnNativeImage() {
+    if (self::isNativeImage()) {
+      throw new Exception(__('Fonction indisponible sur l\'image Debian 13 de la Luna. Pour réinstaller la box, la reflasher par USB.', __FILE__));
+    }
+  }
+
+  // NetworkManager profile of the wired port: "Wired connection 1" on the
+  // factory system, the image's own profile on Debian 13.
+  public static function ethernetConnection() {
+    if (self::isNativeImage()) {
+      foreach (explode("\n", (string) shell_exec('sudo nmcli -t -f NAME,TYPE con show')) as $line) {
+        $line = str_replace('\\:', "\0", trim($line));
+        $parts = explode(':', $line);
+        if (count($parts) == 2 && $parts[1] == '802-3-ethernet') {
+          return str_replace("\0", ':', $parts[0]);
+        }
+      }
+    }
+    return 'Wired connection 1';
+  }
+
+  public static function installNative($_type) {
+    log::add(__CLASS__, 'info', __('Image Debian 13 détectée : configuration système gérée par l\'image', __FILE__));
+    // Only the LTE watchdog comes from the plugin, as on the factory system.
+    if (!file_exists('/etc/systemd/system/jeedomLTE.service')) {
+      exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../data/patchs/root/usr/bin/jeedomLTE') . ' /usr/bin/jeedomLTE');
+      exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../data/patchs/lte/jeedomLTE.service') . ' /etc/systemd/system/jeedomLTE.service');
+      exec('sudo systemctl daemon-reload');
+      exec('sudo systemctl enable jeedomLTE.service');
+    }
+    exec('sudo systemctl start --no-block jeedomLTE.service');
+    exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../resources/failover.sh') . ' /usr/local/bin/failover.sh');
+    exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../resources/failover.service') . ' /etc/systemd/system/failover.service');
+    exec('sudo systemctl daemon-reload');
+    luna::installLora();
+    luna::checkLunaLte(false);
+  }
+  /* ----- FIN IMAGE NATIVE ----- */
+
   public static function dependancy_info() {
     $return = array();
     $return['progress_file'] = jeedom::getTmpFolder(__CLASS__) . '/dependance';
@@ -59,6 +150,7 @@ class luna extends eqLogic {
   }
 
   public static function startMigration() {
+    self::notOnNativeImage();
     log::clear('migrate');
     log::clear('downloadImage');
     config::save('migrationText', '{{prelancement}}');
@@ -91,11 +183,13 @@ class luna extends eqLogic {
   }
 
   public static function lancementRaZ() {
+    self::notOnNativeImage();
     shell_exec('sudo fsreset');
     jeedom::rebootSystem();
   }
 
   public static function lancementMajRestauration() {
+    self::notOnNativeImage();
     shell_exec('sudo mount /dev/mmcblk1p9 /userdata');
     shell_exec('sudo /usr/bin/updateEngine --image_url=/userdata/update.img --savepath=/userdata/update.img --misc=update --partition=0x3B00 --reboot');
   }
@@ -256,6 +350,9 @@ class luna extends eqLogic {
       //   $luna->checkAndUpdateCmd('isconnect2', false);
       // }
       $luna->refreshWidget();
+    }
+    if (self::isNativeImage()) {
+      luna::detectedLora();
     }
     $isLte = config::byKey('isLte', 'luna', null);
     if ($isLte == 'LTE') {
@@ -454,19 +551,20 @@ class luna extends eqLogic {
     $DnsOpt = $data[0]['configuration']['ethernetdnsOpt'];
 
     log::add(__CLASS__, 'debug', 'save ethernet >>bbbb' . luna::convertIP($Ip, $Mask));
+    $con = escapeshellarg(luna::ethernetConnection());
     if ($typeAdressage == 'dhcp') {
-      shell_exec('sudo nmcli con modify "Wired connection 1" ipv4.method auto');
-      shell_exec('sudo nmcli con up "Wired connection 1"');
+      shell_exec('sudo nmcli con modify ' . $con . ' ipv4.method auto');
+      shell_exec('sudo nmcli con up ' . $con);
       if ($DnsOpt != "") {
-        shell_exec('sudo nmcli con modify "Wired connection 1" ipv4.ignore-auto-dns yes');
-        shell_exec('sudo nmcli con modify "Wired connection 1" ipv4.dns ' . $DnsOpt);
+        shell_exec('sudo nmcli con modify ' . $con . ' ipv4.ignore-auto-dns yes');
+        shell_exec('sudo nmcli con modify ' . $con . ' ipv4.dns ' . $DnsOpt);
       } else {
-        shell_exec('sudo nmcli con modify "Wired connection 1" ipv4.ignore-auto-dns no');
+        shell_exec('sudo nmcli con modify ' . $con . ' ipv4.ignore-auto-dns no');
       }
     } else {
-      log::add(__CLASS__, 'debug', 'sudo nmcli con modify "Wired connection 1" ipv4.addresses ' . luna::convertIP($Ip, $Mask) . ' ipv4.gateway ' . $Router . ' ipv4.dns ' . $Dns . ' ipv4.method manual');
-      shell_exec('sudo nmcli con modify "Wired connection 1" ipv4.addresses ' . luna::convertIP($Ip, $Mask) . ' ipv4.gateway ' . $Router . ' ipv4.dns ' . $Dns . ' ipv4.method manual');
-      shell_exec('sudo nmcli con up "Wired connection 1"');
+      log::add(__CLASS__, 'debug', 'sudo nmcli con modify ' . $con . ' ipv4.addresses ' . luna::convertIP($Ip, $Mask) . ' ipv4.gateway ' . $Router . ' ipv4.dns ' . $Dns . ' ipv4.method manual');
+      shell_exec('sudo nmcli con modify ' . $con . ' ipv4.addresses ' . luna::convertIP($Ip, $Mask) . ' ipv4.gateway ' . $Router . ' ipv4.dns ' . $Dns . ' ipv4.method manual');
+      shell_exec('sudo nmcli con up ' . $con);
     }
     return $return;
   }
@@ -578,7 +676,15 @@ class luna extends eqLogic {
   }
 
   public static function getMac($_interface = 'eth0') {
-    $interfaceIp = shell_exec("sudo ifconfig $_interface | grep -Eo 'inet (addr:)?([0-9]*\.){3}[0-9]*' | grep -Eo '([0-9]*\.){3}[0-9]*' | grep -v '127.0.0.1'");
+    if ($_interface == 'eth0' && !file_exists('/sys/class/net/eth0')) {
+      // Debian 13 names the on-board port end0.
+      foreach (glob('/sys/class/net/en*') as $path) {
+        $_interface = basename($path);
+        break;
+      }
+    }
+    $_interface = escapeshellarg($_interface);
+    $interfaceIp = shell_exec("ip -4 -o addr show dev $_interface | awk '{print \$4}' | cut -d/ -f1 | grep -v '127.0.0.1'");
     $interfaceMac = shell_exec("sudo ip addr show $_interface | grep -i 'link/ether' | grep -o -E '([[:xdigit:]]{1,2}:){5}[[:xdigit:]]{1,2}' | sed -n 1p");
     return [$interfaceMac, $interfaceIp];
   }
@@ -588,6 +694,20 @@ class luna extends eqLogic {
   /* ----- DSLED ----- */
 
   public static function dsLed($demande = 'g on') {
+    if (self::isNativeImage()) {
+      $colors = array('g' => 'green', 'r' => 'red', 'b' => 'blue');
+      $effects = array('on' => 'on', 'blink_fast' => 'fast', 'blink_slow' => 'slow', 'breathe' => 'breathe');
+      $parts = explode(' ', trim($demande));
+      if ($demande == 'off' || $demande == 'auto') {
+        $mode = $demande;
+      } elseif (count($parts) == 2 && isset($colors[$parts[0]]) && isset($effects[$parts[1]])) {
+        $mode = $colors[$parts[0]] . '-' . $effects[$parts[1]];
+      } else {
+        throw new Exception(__('Animation de l\'anneau inconnue', __FILE__) . ' : ' . $demande);
+      }
+      self::nativeControl('ring', array('mode' => $mode));
+      return;
+    }
     $dsledExe = __DIR__ . '/../../resources/dsled/dsled';
     exec('sudo ' . $dsledExe . ' g off');
     exec('sudo ' . $dsledExe . ' r off');
@@ -602,42 +722,57 @@ class luna extends eqLogic {
 
   /* ----- BATTERY ----- */
 
+  // Fuel gauge attribute. The driver keeps its historical name on Debian 13,
+  // but the gauge is looked up by its I2C address there.
+  public static function batteryGauge($_field) {
+    $gauge = '/sys/class/power_supply/bq27546-0';
+    if (self::isNativeImage()) {
+      foreach (glob('/sys/bus/i2c/devices/0-0055/power_supply/*') as $path) {
+        $gauge = $path;
+        break;
+      }
+    }
+    return exec('sudo cat ' . escapeshellarg($gauge . '/' . $_field));
+  }
+
   public static function batteryPourcentage() {
-    $capacity =  exec('sudo cat /sys/class/power_supply/bq27546-0/capacity');
-    return $capacity;
+    return self::batteryGauge('capacity');
   }
 
   public static function batteryStatusLuna() {
-    $status =  exec('sudo cat /sys/class/power_supply/bq27546-0/status');
-    return $status;
+    return self::batteryGauge('status');
   }
 
   public static function batteryTemp() {
-    $temp = exec('sudo cat /sys/class/power_supply/bq27546-0/temp');
-    $temp = $temp / 10;
-    return $temp;
+    return (float) self::batteryGauge('temp') / 10;
   }
 
   public static function cpuTemp() {
+    if (self::isNativeImage()) {
+      return self::nativeStatus('tempCPU');
+    }
     $temp = exec('sudo cat /sys/class/thermal/thermal_zone0/temp');
     $temp = $temp / 1000;
     return $temp;
   }
 
   public static function batteryPowerAvg() {
-    return exec('sudo cat /sys/class/power_supply/bq27546-0/power_avg');
+    return self::batteryGauge('power_avg');
   }
 
   public static function batteryPowerCurrent() {
-    $current =  exec('sudo cat /sys/class/power_supply/bq27546-0/health');
+    return self::batteryGauge('health');
   }
 
   public static function batteryPresent() {
-    $present =  exec('sudo cat /sys/class/power_supply/bq27546-0/present');
-    return $present;
+    return self::batteryGauge('present');
   }
 
   public static function activationBattery() {
+    if (self::isNativeImage()) {
+      // The charger driver owns the battery switch on Debian 13.
+      return self::nativeStatus('activationBattery');
+    }
     $battery = exec('sudo i2cget -f -y 0 0x6a 0x09');
     if ($battery == '0x44') {
       // ON
@@ -649,10 +784,16 @@ class luna extends eqLogic {
   }
 
   public static function onBattery() {
+    if (self::isNativeImage()) {
+      return self::nativeControl('battery-on');
+    }
     return exec('sudo i2cset -f -y 0 0x6a 0x09 0x44');
   }
 
   public static function offBattery() {
+    if (self::isNativeImage()) {
+      return self::nativeControl('battery-off');
+    }
     return exec('sudo i2cset -f -y 0 0x6a 0x09 0x20');
   }
 
@@ -661,6 +802,10 @@ class luna extends eqLogic {
   /* root etc Patch */
 
   public static function patchLuna($_type = null) {
+    if (self::isNativeImage()) {
+      // These patches target the factory Debian 11 system.
+      return;
+    }
     if (!is_null($_type))
       $arg = '--' . $_type;
 
@@ -677,6 +822,10 @@ class luna extends eqLogic {
 
 
   public static function mountPersistent() {
+    if (self::isNativeImage()) {
+      // The image mounts the card on demand through /etc/fstab.
+      return;
+    }
     $fstabContent = shell_exec('cat /etc/fstab');
     $addPersistent = "/dev/mmcblk2 /media auto defaults,nofail 0 0";
     if (strpos($fstabContent, $addPersistent) === false) {
@@ -686,6 +835,9 @@ class luna extends eqLogic {
   }
 
   public static function partitionSD() {
+    if (self::isNativeImage()) {
+      throw new Exception(__('Sur l\'image Debian 13, formater la carte micro-SD en ext4 depuis un ordinateur, puis l\'insérer dans la Luna.', __FILE__));
+    }
     $sdSector = "/dev/mmcblk2";
     exec('sudo umount ' . $sdSector);
     message::add(__CLASS__, __('Partitionnage en cours', __FILE__));
@@ -699,6 +851,10 @@ class luna extends eqLogic {
   }
 
   public static function checkPartitionSD() {
+    if (self::isNativeImage()) {
+      // udev only links an SD card holding an ext3 or ext4 file system.
+      return self::presentSD();
+    }
     exec('sudo lsblk -f -J 2>&1', $jsonVolumes);
     $response = false;
     foreach ($jsonVolumes as $volume) {
@@ -712,6 +868,9 @@ class luna extends eqLogic {
   }
 
   public static function presentSD() {
+    if (self::isNativeImage()) {
+      return file_exists(self::NATIVE_SD);
+    }
     $sdSector = "/dev/mmcblk2";
     if (file_exists($sdSector)) {
       return true;
@@ -721,6 +880,9 @@ class luna extends eqLogic {
 
 
   public static function isMountedSD() {
+    if (self::isNativeImage()) {
+      return trim(exec('findmnt -n -t ext3,ext4 -o TARGET ' . self::NATIVE_SD_MOUNT)) != '';
+    }
     $sdSector = "/dev/mmcblk2";
     $montage = "/media";
     $mount = exec('mount | grep ' . $sdSector);
@@ -732,6 +894,9 @@ class luna extends eqLogic {
   }
 
   public static function BackupOkInSd() {
+    if (self::isNativeImage()) {
+      return config::byKey('backup::path') == self::NATIVE_SD_BACKUP;
+    }
     if (config::byKey('backup::path') == "/media") {
       return true;
     } else {
@@ -740,6 +905,10 @@ class luna extends eqLogic {
   }
 
   public static function mountSD() {
+    if (self::isNativeImage()) {
+      self::nativeControl('backup-sd');
+      return;
+    }
     $sdSector = "/dev/mmcblk2";
     $montage = "/media";
     if (self::isMountedSD()) {
@@ -752,6 +921,11 @@ class luna extends eqLogic {
   }
 
   public static function changeBackupToSD() {
+    if (self::isNativeImage()) {
+      self::nativeControl('backup-sd');
+      config::save('backup::path', self::NATIVE_SD_BACKUP);
+      return;
+    }
     self::mountSD();
     $montage = "/media";
     config::save('backup::path', $montage);
@@ -760,6 +934,10 @@ class luna extends eqLogic {
   }
 
   public static function changeBackupToEmmc() {
+    if (self::isNativeImage()) {
+      config::save('backup::path', 'backup');
+      return;
+    }
     if (luna::BackupOkInSd()) {
       $montage = "/var/www/html/backup/";
       config::save('backup::path', $montage);
@@ -779,6 +957,17 @@ class luna extends eqLogic {
   }
 
   public static function detectedLora() {
+    if (self::isNativeImage()) {
+      // luna-lora.service records the concentrator EUI once it has found it.
+      $eui = is_readable(self::NATIVE_LORA_EUI) ? trim(file_get_contents(self::NATIVE_LORA_EUI)) : '';
+      if (!preg_match('/^[0-9a-f]{16}$/', $eui)) {
+        return false;
+      }
+      if (config::byKey('gatewayUID', 'luna') !== $eui) {
+        config::save('gatewayUID', $eui, 'luna');
+      }
+      return true;
+    }
     if (config::byKey('gatewayUID', 'luna', null) == null) {
       $UID = exec('cd /usr/bin/lora && sudo ./chip_id -d /dev/spidev32766.0 | grep -io "concentrator EUI: 0x*[0-9a-fA-F][0-9a-fA-F]*\+"');
       if ($UID != "") {
@@ -797,6 +986,9 @@ class luna extends eqLogic {
   }
 
   public static function loraServiceActif() {
+    if (self::isNativeImage()) {
+      return trim(exec('systemctl is-active ' . self::NATIVE_LORA_SERVICE)) == 'active';
+    }
     $loraService = exec('sudo systemctl is-active lora.service');
 
     if ($loraService == "activating") {
@@ -807,6 +999,18 @@ class luna extends eqLogic {
   }
 
   public static function loraSwitchMaj($actived = "active") {
+    if (self::isNativeImage()) {
+      // udev starts the image's forwarder: masking is the only lasting stop.
+      if ($actived == "active") {
+        message::add(__CLASS__, __('Activation Lora', __FILE__));
+        exec('sudo systemctl unmask ' . self::NATIVE_LORA_SERVICE);
+        exec('sudo systemctl restart --no-block ' . self::NATIVE_LORA_SERVICE);
+      } else {
+        message::add(__CLASS__, __('Désactivation Lora', __FILE__));
+        exec('sudo systemctl mask --now ' . self::NATIVE_LORA_SERVICE);
+      }
+      return;
+    }
     if ($actived == "active") {
       message::add(__CLASS__, __('Activation Lora', __FILE__));
       exec('sudo cp ' . __DIR__ . '/../../data/patchs/lora/lora.service /etc/systemd/system/');
@@ -821,6 +1025,10 @@ class luna extends eqLogic {
   }
 
   public static function configurationLora() {
+    if (self::isNativeImage()) {
+      // The service writes the EUI into /run/luna-lora/global_conf.json itself.
+      return true;
+    }
     $uid = config::byKey('gatewayUID', 'luna');
     log::add(__CLASS__, 'debug', 'UID config > ' . $uid);
     if ($uid) {
@@ -837,6 +1045,10 @@ class luna extends eqLogic {
   }
 
   public static function installLora() {
+    if (self::isNativeImage()) {
+      luna::detectedLora();
+      return;
+    }
     if (luna::detectedLora()) {
       message::add(__CLASS__, __('Installation de la partie Lora, car puce Lora detecté', __FILE__));
       if (luna::configurationLora()) {
@@ -847,6 +1059,15 @@ class luna extends eqLogic {
   }
 
   public static function reconfigPacketForwarder() {
+    if (self::isNativeImage()) {
+      // A restart probes the concentrator again and rewrites its EUI.
+      exec('sudo systemctl unmask ' . self::NATIVE_LORA_SERVICE);
+      exec('sudo systemctl restart ' . self::NATIVE_LORA_SERVICE, $output, $code);
+      if ($code != 0) {
+        throw new Exception(__('Le relais LoRa n\'a pas démarré, voir journalctl -u luna-lora.service', __FILE__));
+      }
+      return luna::detectedLora();
+    }
     shell_exec('sudo systemctl disable --now lora.service > /dev/null 2>/dev/null &');
     $UID = exec('cd /usr/bin/lora && sudo ./chip_id -d /dev/spidev32766.0 | grep -io "concentrator EUI: 0x*[0-9a-fA-F][0-9a-fA-F]*\+"');
     if ($UID != "") {
@@ -867,6 +1088,18 @@ class luna extends eqLogic {
   /* ----- DEBUT 4G ----- */
 
   public static function scanLTEModule() {
+    if (self::isNativeImage()) {
+      // USB bus numbers differ on Debian 13: ask ModemManager, fed by jeedomLTE.
+      exec('sudo systemctl start --no-block jeedomLTE.service');
+      if (strpos((string) shell_exec('sudo mmcli -L'), 'ModemManager') !== false) {
+        message::add(__CLASS__, __('Puce LTE détecté.', __FILE__));
+        config::save('4G', 'OK', 'luna');
+        return true;
+      }
+      message::add(__CLASS__, __('Puce LTE non-détecté. Si un modem est présent, relancer la détection dans 2 minutes.', __FILE__));
+      config::save('4G', 'NOK', 'luna');
+      return false;
+    }
     $TTYLTE = exec('sudo find  /sys/devices/platform/ -name "ttyUSB*" | grep "2-1\.1\/" | grep "2-1\.1:1\.2" | grep -v "tty\/"');
     if ($TTYLTE != "") {
       message::add(__CLASS__, __('Puce LTE détecté.', __FILE__));
@@ -1139,10 +1372,10 @@ class luna extends eqLogic {
     return $result;
   }
 
-  public static function checkLunaLte() {
+  public static function checkLunaLte($_wait = true) {
     $waitFileExist = false;
     $result = shell_exec('sudo test -f /boot/jeedomLTE && echo "exists" || echo "not exists"');
-    if (trim($result) != "exists") {
+    if (trim($result) != "exists" && $_wait) {
       $maxWaitTime = 180;
       $startTime = time();
       $isLte = null;
@@ -1262,6 +1495,12 @@ class luna extends eqLogic {
   /* ----- FIN SMS ----- */
   /* ----- Outils d'aministration ----- */
   public static function reloadConfig() {
+    if (self::isNativeImage()) {
+      shell_exec('sudo rm -f /boot/jeedomLTE');
+      config::remove('isLte', 'luna');
+      plugin::byId('luna')->callInstallFunction('install');
+      return;
+    }
     shell_exec('sudo rm /boot/jeedomLTE');
     shell_exec('sudo cp ' . __DIR__ . '/../../resources/failover.sh /usr/local/bin/failover.sh');
     shell_exec('sudo cp ' . __DIR__ . '/../../resources/failover.service /etc/systemd/system/failover.service');
@@ -1284,6 +1523,10 @@ class luna extends eqLogic {
   /* ----- Fin Outils d'aministration ----- */
 
   public static function switchHost($activated = true) {
+    if (self::isNativeImage()) {
+      // The image owns /etc/hosts and NetworkManager.
+      return;
+    }
     //exec("sudo apt remove -y dnsmasq");
     exec("sudo sed -i 's/managed=false/managed=true/g' /etc/NetworkManager/NetworkManager.conf");
     exec("sudo sed 's/^auto/#&/' -i /etc/network/interfaces");
@@ -1351,6 +1594,7 @@ class luna extends eqLogic {
   }
 
   public static function applyFsreset($type = "") {
+    self::notOnNativeImage();
     $eqLogic = eqLogic::byLogicalId('wifi', __CLASS__);
     if (is_object($eqLogic)) {
       if ($type == "") {
@@ -1438,6 +1682,9 @@ class luna extends eqLogic {
   }
 
   public static function gestionKernelPanic() {
+    if (self::isNativeImage()) {
+      return;
+    }
     shell_exec("sudo sysctl kernel.hung_task_panic=1; sudo sysctl kernel.panic=5; grep -q '^kernel.hung_task_panic=1' /etc/sysctl.conf || echo 'kernel.hung_task_panic=1' | sudo tee -a /etc/sysctl.conf; grep -q '^kernel.panic=5' /etc/sysctl.conf || echo 'kernel.panic=5' | sudo tee -a /etc/sysctl.conf");
   }
 
@@ -1601,7 +1848,12 @@ class luna extends eqLogic {
     $dsled->setEqLogic_id($this->getId());
     $dsled->setType('action');
     $dsled->setSubType('select');
-    $dsled->setConfiguration('listValue', 'g breathe|Vert Respiration;r breathe|Rouge Respiration;b breathe|Bleu Respiration;g blink_fast|Vert Clignotant Rapidement;r blink_fast|Rouge Clignotant Rapidement;b blink_fast|Bleu Clignotant Rapidement;g blink_slow|Vert Clignotant lent;r blink_slow|Rouge Clignotant lent;b blink_slow|Bleu Clignotant lent;g on|Vert On;r on|Rouge On;b on|Bleu On;off|Off');
+    $ringValues = 'g breathe|Vert Respiration;r breathe|Rouge Respiration;b breathe|Bleu Respiration;g blink_fast|Vert Clignotant Rapidement;r blink_fast|Rouge Clignotant Rapidement;b blink_fast|Bleu Clignotant Rapidement;g blink_slow|Vert Clignotant lent;r blink_slow|Rouge Clignotant lent;b blink_slow|Bleu Clignotant lent;g on|Vert On;r on|Rouge On;b on|Bleu On;off|Off';
+    if (self::isNativeImage()) {
+      // The power button sets the ring again in automatic mode.
+      $ringValues = 'auto|Automatique (batterie);' . $ringValues;
+    }
+    $dsled->setConfiguration('listValue', $ringValues);
     $dsled->save();
 
     $battery = $this->getCmd(null, 'battery');
