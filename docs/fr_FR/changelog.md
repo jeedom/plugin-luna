@@ -6,6 +6,15 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 10/12/2026
+
+- Image Debian 13 : nouvelle bascule Internet. NetworkManager gère seul la perte de lien ; le script ne fait plus qu'abaisser à chaud la priorité d'un Ethernet ou d'un Wi-Fi sans Internet (3 cibles testées), sans relancer les connexions ni toucher à la 4G, et tout est rétabli à l'arrêt du service. Les pénalités enregistrées par l'ancienne version sont retirées
+- Image Debian 13 : la box reste joignable depuis les autres sous-réseaux du LAN quand la 4G porte Internet (routage par source, si le noyau le permet)
+- Activation de la bascule : la vérification de connectivité de NetworkManager est désactivée par un fichier dédié, et le service démarre après NetworkManager
+- `jeedomLTE` relance le modem (2 fois au plus par démarrage) quand la SIM n'a pas été lue
+- Profil `JeedomLTE` : APN, identifiant, mot de passe et code PIN sont échappés ; sur l'image Debian 13, le bearer d'attachement utilise l'APN configuré
+- Onglet 4G : l'indicateur « Connexion LTE » reconnaît l'interface QMI de l'image Debian 13, et le déblocage SIM n'affiche plus `sim-pin2`
+
 # 07/12/2026
 
 - Prise en charge de la nouvelle image Debian 13 de la Luna (native) : batterie, anneau lumineux, carte micro-SD, Ethernet (`end0`), LoRa (relais `luna-lora` de l'image) et 4G

@@ -93,7 +93,8 @@ function printEqLogic(_eqLogic) {
               }
             })
           }
-          if(_interface.ifname == 'ppp0'){
+          // ppp0 on the factory system, wwu… (QMI) on the Debian 13 image
+          if(_interface.ifname == 'ppp0' || /^ww/.test(_interface.ifname)){
             //changeInformation('.macLan', _interface.address)
             _interface.addr_info.forEach(function(_addr_info) {
               if(_addr_info.family == 'inet'){

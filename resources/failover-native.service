@@ -1,0 +1,14 @@
+[Unit]
+Description=Luna : bascule Internet Ethernet -> Wi-Fi -> 4G
+After=NetworkManager.service ModemManager.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/bin/failover.sh
+ExecStopPost=/usr/local/bin/failover.sh stop
+Restart=always
+RestartSec=10
+Environment="CHECK_MAIN_INTERVAL=30"
+
+[Install]
+WantedBy=multi-user.target

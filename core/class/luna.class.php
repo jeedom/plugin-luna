@@ -108,8 +108,9 @@ class luna extends eqLogic {
       exec('sudo systemctl enable jeedomLTE.service');
     }
     exec('sudo systemctl start --no-block jeedomLTE.service');
-    exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../resources/failover.sh') . ' /usr/local/bin/failover.sh');
-    exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../resources/failover.service') . ' /etc/systemd/system/failover.service');
+    // NetworkManager handles link loss; this failover only demotes a link without Internet.
+    exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../resources/failover-native.sh') . ' /usr/local/bin/failover.sh');
+    exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../resources/failover-native.service') . ' /etc/systemd/system/failover.service');
     exec('sudo systemctl daemon-reload');
     exec('sudo systemctl try-restart failover.service');
     luna::installLora();
@@ -687,6 +688,13 @@ class luna extends eqLogic {
         break;
       }
     }
+    if ($_interface == 'ppp0' && !file_exists('/sys/class/net/ppp0')) {
+      // Debian 13: the modem uses QMI, its data interface is wwu…
+      $lte = trim((string) shell_exec("nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == \"gsm\" {print $1; exit}' | xargs -r nmcli -g GENERAL.IP-IFACE device show 2>/dev/null"));
+      if ($lte != '') {
+        $_interface = $lte;
+      }
+    }
     $_interface = escapeshellarg($_interface);
     $interfaceIp = shell_exec("ip -4 -o addr show dev $_interface | awk '{print \$4}' | cut -d/ -f1 | grep -v '127.0.0.1'");
     $interfaceMac = shell_exec("sudo ip addr show $_interface | grep -i 'link/ether' | grep -o -E '([[:xdigit:]]{1,2}:){5}[[:xdigit:]]{1,2}' | sed -n 1p");
@@ -1216,7 +1224,6 @@ class luna extends eqLogic {
     $pin = $luna->getConfiguration('ltePin');
     log::add(__CLASS__, 'debug', 'APN > ' . $apn);
     log::add(__CLASS__, 'debug', 'USER > ' . $user);
-    log::add(__CLASS__, 'debug', 'PASSWORD > ' . $password);
 
     $exist = luna::isWifiProfileexist('JeedomLTE', 'gsm');
 
@@ -1225,25 +1232,19 @@ class luna extends eqLogic {
       log::add(__CLASS__, 'debug', 'CREATION DU PROFIL JEEDOMLTE');
       exec("sudo nmcli connection add type gsm ifname '*' con-name JeedomLTE connection.autoconnect yes");
     }
-    if ($apn != null) {
-      exec("sudo nmcli connection modify JeedomLTE gsm.apn $apn");
-    } else {
-      exec("sudo nmcli connection modify JeedomLTE gsm.apn ''");
+    // Values from the user go to a root shell: always quoted.
+    $settings = array('gsm.apn' => $apn, 'gsm.username' => $user, 'gsm.password' => $password, 'gsm.pin' => $pin);
+    foreach ($settings as $key => $value) {
+      exec('sudo nmcli connection modify JeedomLTE ' . $key . ' ' . escapeshellarg((string) $value));
     }
-    if ($user != null) {
-      exec("sudo nmcli connection modify JeedomLTE gsm.username $user");
-    } else {
-      exec("sudo nmcli connection modify JeedomLTE gsm.username ''");
-    }
-    if ($password != null) {
-      exec("sudo nmcli connection modify JeedomLTE gsm.password $password");
-    } else {
-      exec("sudo nmcli connection modify JeedomLTE gsm.password ''");
-    }
-    if ($pin != null) {
-      exec("sudo nmcli connection modify JeedomLTE gsm.pin $pin");
-    } else {
-      exec("sudo nmcli connection modify JeedomLTE gsm.pin ''");
+    if (self::isNativeImage()) {
+      // Attach with the configured APN rather than the modem's default bearer
+      // (cmnet on the EG91), which made the first data calls fail.
+      if ((string) $apn != '') {
+        exec('sudo nmcli connection modify JeedomLTE gsm.initial-eps-bearer-configure yes gsm.initial-eps-bearer-apn ' . escapeshellarg((string) $apn));
+      } else {
+        exec('sudo nmcli connection modify JeedomLTE gsm.initial-eps-bearer-configure no');
+      }
     }
 
     //Auto connect
@@ -1307,6 +1308,8 @@ class luna extends eqLogic {
       $stateFailedReason      = $modem['generic']['state-failed-reason'];
 
       $unlockRequired         = $modem['generic']['unlock-required'];
+      // sim-pin2 only guards fixed dialing numbers and blocks nothing.
+      $unlockRequiredLabel    = in_array($unlockRequired, array('sim-pin', 'sim-puk'), true) ? $unlockRequired : '--';
       $unlockRetries          = $modem['generic']['unlock-retries'];
 
       $simID = false;
@@ -1334,7 +1337,7 @@ class luna extends eqLogic {
         'state'                  => $state,
         'stateFailedReason'      => $stateFailedReason,
         'stateFailedReasonLabel' => $stateFailedReasonLabel,
-        'unlockRequired'         => $unlockRequired,
+        'unlockRequired'         => $unlockRequiredLabel,
         'unlockRetries'          => $unlockRetries,
         'simID'                  => $simID
       ];
@@ -1652,14 +1655,24 @@ class luna extends eqLogic {
         $eqLogic->save(true);
       }
     }
+    $connectivity = '/etc/NetworkManager/conf.d/90-luna-failover.conf';
     if ($type == 'desactivateFailover') {
-      shell_exec("sudo systemctl stop failover.service");
-      shell_exec("sudo systemctl disable failover.service");
+      // On the Debian 13 image, ExecStopPost restores the route metrics.
+      shell_exec('sudo systemctl disable --now failover.service');
+      if (file_exists($connectivity)) {
+        shell_exec('sudo rm -f ' . $connectivity);
+        shell_exec('sudo nmcli general reload conf');
+      }
     } elseif ($type == 'activateFailover') {
-      shell_exec("sudo systemctl enable failover.service");
-      shell_exec("sudo systemctl start failover.service");
-      shell_exec("sudo sed -i '/^\[connectivity\]/!b;n;c\enabled=false' /etc/NetworkManager/NetworkManager.conf || echo -e '\n[connectivity]\nenabled=false' | sudo tee -a /etc/NetworkManager/NetworkManager.conf");
-      shell_exec("sudo systemctl restart NetworkManager");
+      // The failover script decides: no NetworkManager connectivity check.
+      // A dedicated file, as sed cannot add a missing [connectivity] section.
+      if (!file_exists($connectivity)) {
+        shell_exec("printf '[connectivity]\\nenabled=false\\n' | sudo tee " . $connectivity . ' > /dev/null');
+        shell_exec('sudo systemctl restart NetworkManager');
+        shell_exec('nm-online -s -q -t 60');
+      }
+      // Started after NetworkManager, so its first check sees the real interfaces.
+      shell_exec('sudo systemctl enable --now failover.service');
     } else {
       log::add(__CLASS__, 'warning', "Type inconnu pour failover : $type");
     }

@@ -47,13 +47,22 @@ debug_log() {
 _modem_exists() {
     modem=`mmcli -L`
     debug_log "Checking modem: $modem"
-    if [[ "$modem" == *"ModemManager"* ]]; then
-        debug_log "Modem exists."    
-        return 1    
-    else
+    if [[ "$modem" != *"ModemManager"* ]]; then
         debug_log "Modem does not exist."
         return 0
     fi
+    # A SIM read too early leaves the modem failed (sim-missing) until it is
+    # reset: power-cycle it at most twice per boot, then accept a missing SIM.
+    if mmcli -m any 2>/dev/null | grep -q "failed reason: sim-missing"; then
+        n=$(cat /run/jeedomLTE.simretry 2>/dev/null || echo 0)
+        if [ "$n" -lt 2 ]; then
+            echo $((n + 1)) > /run/jeedomLTE.simretry
+            debug_log "Modem failed (sim-missing): restart $((n + 1))/2"
+            return 0
+        fi
+    fi
+    debug_log "Modem exists."
+    return 1
 }
 
 _change_modem_state() {
@@ -113,7 +122,7 @@ case "$1" in
         # At boot the modem enumerates after this service starts: give it up to
         # 60 s before the first power cycle.
         for wait in $(seq 1 12); do
-            _modem_exists || break
+            mmcli -L 2>/dev/null | grep -q ModemManager && break
             sleep 5
         done
         while true
