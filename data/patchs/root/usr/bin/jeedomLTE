@@ -119,8 +119,11 @@ case "$1" in
         restart_modem
         ;;
     *)
-        # At boot the modem enumerates after this service starts: give it up to
-        # 60 s before the first power cycle.
+        # The modem is unpowered at boot: switch it on at once, then give it up
+        # to 60 s to enumerate before the first power cycle.
+        if ! _modem_read_class_value; then
+            _modem_on
+        fi
         for wait in $(seq 1 12); do
             mmcli -L 2>/dev/null | grep -q ModemManager && break
             sleep 5
