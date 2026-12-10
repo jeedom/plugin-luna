@@ -189,7 +189,7 @@ $modem       = luna::recuperationConfigModem();
 								</label>
 								<div class="col-lg-4">
 									<input class="form-control" value="<?php echo $modem['unlockRequired']; ?>" disabled />
-									<input class="form-control" value="<?php json_encode($modem['unlockRetries']); ?>" disabled />
+									<input class="form-control" value="<?php echo htmlspecialchars(json_encode($modem['unlockRetries'])); ?>" disabled />
 								</div>
 							</div>
 						<?php
