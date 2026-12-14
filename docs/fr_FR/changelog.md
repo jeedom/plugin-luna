@@ -8,7 +8,7 @@
 
 # 14/12/2026
 
-- L'onglet LTE est toujours affiché. Tant qu'aucun module n'a été détecté, il propose un bouton *Détecter le module LTE* qui relance la détection (jusqu'à 6 minutes)
+- L'onglet LTE est toujours affiché. Tant qu'aucun module n'a été détecté, il propose un bouton *Détecter le module LTE* qui relance la détection (jusqu'à 6 minutes) et en suit l'avancement
 - À l'ouverture du plugin, une détection qui n'aboutit pas affiche un avertissement au lieu de laisser l'écran de chargement indéfiniment
 - Installation et mise à jour : la présence du module LTE n'est plus forcée à « absent » tant que la détection n'a pas conclu
 - Image Debian 13 : une Luna dont la détection est en cours n'est plus considérée comme équipée d'un module LTE

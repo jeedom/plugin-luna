@@ -160,16 +160,51 @@ $('#bt_saveLTE').off('click').on('click', function(event) {
     });
   });
 
-document.getElementById('bt_detectLte')?.addEventListener('click', function() {
-  if (window.intervalAlertDetectLte) {
-    clearInterval(window.intervalAlertDetectLte);
+// Détection LTE : detectLte relance jeedomLTE et répond aussitôt, puis on interroge
+// lteDetectionStatus toutes les 5 s (requêtes courtes, compatibles avec un accès distant).
+var LTE_DETECT_POLL_MS = 5000
+var LTE_DETECT_MAX_MS = 480000
+
+function lunaLteDetectEnd(_level, _message) {
+  clearInterval(window.lunaLteDetectPoll)
+  window.lunaLteDetectPoll = null
+  $.hideLoading()
+  if (_message) {
+    $('#div_alert').showAlert({ message: _message, level: _level })
   }
-  window.intervalAlertDetectLte = setInterval(function() {
-    $('#div_alert').showAlert({ message: '{{Détection du module LTE en cours}}...', level: 'success' });
-  }, 5000);
-  var intervalDetectLte = setInterval(function() {
-    $.showLoading();
-  }, 1000);
+}
+
+function lunaLteDetectPoll(_start) {
+  domUtils.ajax({
+    type: "POST",
+    url: "plugins/luna/core/ajax/luna.ajax.php",
+    data: {
+      action: "lteDetectionStatus"
+    },
+    dataType: 'json',
+    global: false,
+    error: function() {
+      // Erreur passagère (réseau, proxy) : on réessaie au prochain passage
+    },
+    success: function(data) {
+      if (!window.lunaLteDetectPoll) {
+        return
+      }
+      if (data.state == 'ok' && (data.result == 'LTE' || data.result == 'NOLTE')) {
+        lunaLteDetectEnd()
+        location.reload()
+      } else if (Date.now() - _start > LTE_DETECT_MAX_MS) {
+        lunaLteDetectEnd('warning', '{{La détection du module LTE n\'a pas abouti, réessayez.}}')
+      }
+    }
+  })
+}
+
+document.getElementById('bt_detectLte')?.addEventListener('click', function() {
+  if (window.lunaLteDetectPoll) {
+    return
+  }
+  $.showLoading()
   domUtils.ajax({
     type: "POST",
     url: "plugins/luna/core/ajax/luna.ajax.php",
@@ -178,22 +213,21 @@ document.getElementById('bt_detectLte')?.addEventListener('click', function() {
     },
     dataType: 'json',
     error: function(request, status, error) {
-      clearInterval(window.intervalAlertDetectLte);
-      clearInterval(intervalDetectLte);
-      $.hideLoading();
-      handleAjaxError(request, status, error);
+      $.hideLoading()
+      handleAjaxError(request, status, error)
     },
     success: function(data) {
-      clearInterval(window.intervalAlertDetectLte);
-      clearInterval(intervalDetectLte);
-      $.hideLoading();
       if (data.state != 'ok') {
-        $('#div_alert').showAlert({ message: data.result, level: 'danger' });
-      } else if (data.result == 'LTE' || data.result == 'NOLTE') {
-        location.reload();
-      } else {
-        $('#div_alert').showAlert({ message: '{{La détection n\'a pas abouti, réessayez.}}', level: 'warning' });
+        $.hideLoading()
+        $('#div_alert').showAlert({ message: data.result, level: 'danger' })
+        return
       }
+      $('#div_alert').showAlert({ message: '{{Détection du module LTE en cours, cela peut prendre jusqu\'à 6 minutes}}...', level: 'success' })
+      var start = Date.now()
+      window.lunaLteDetectPoll = setInterval(function() {
+        $.showLoading()
+        lunaLteDetectPoll(start)
+      }, LTE_DETECT_POLL_MS)
     }
-  });
-});
+  })
+})

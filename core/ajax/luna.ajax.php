@@ -47,6 +47,10 @@ try {
     ajax::success(luna::detectLte());
   }
 
+  if (init('action') == 'lteDetectionStatus') {
+    ajax::success(luna::lteDetectionStatus());
+  }
+
   if (init('action') == 'loop_percentage') {
     luna::loopPercentage();
     ajax::success();

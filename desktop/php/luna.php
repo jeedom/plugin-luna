@@ -362,7 +362,7 @@ sendVarToJS('isLte', $isLte);
 						location.reload();
 					} else {
 						$('#div_alert').showAlert({
-							message: '{{La détection du module LTE n\'a pas abouti. Relancez-la depuis l\'onglet LTE.}}',
+							message: '{{La détection du module LTE n\'a pas encore abouti (elle peut prendre jusqu\'à 6 minutes). Rechargez la page plus tard ou relancez-la depuis l\'onglet LTE.}}',
 							level: 'warning'
 						});
 					}

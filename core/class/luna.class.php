@@ -1179,18 +1179,25 @@ class luna extends eqLogic {
   }
 
   /**
-   * Relance une détection complète du modem.
-   * Sans modem, jeedomLTE conclut en 325 s environ (allumage 40 s, attente 60 s,
-   * puis 5 relances de 45 s) : on attend jusqu'à 6 minutes.
+   * Relance une détection complète du modem, sans attendre son résultat :
+   * sans modem, jeedomLTE conclut en 5 min 30 environ (allumage 40 s, attente 60 s,
+   * puis 5 relances de 45 s). La page suit l'avancement avec lteDetectionStatus().
    */
   public static function detectLte() {
-    set_time_limit(420);
     config::remove('isLte', 'luna');
     config::remove('4G', 'luna');
     shell_exec('sudo rm -f /boot/jeedomLTE');
     shell_exec('sudo systemctl enable jeedomLTE.service');
     luna::startJeedomLTE();
-    return luna::checkLunaLte(true, 360);
+    return true;
+  }
+
+  /**
+   * Résultat de la détection lancée par detectLte(), sans attente :
+   * 'LTE', 'NOLTE' ou null tant que jeedomLTE n'a pas conclu.
+   */
+  public static function lteDetectionStatus() {
+    return luna::checkLunaLte(false);
   }
 
   public static function detectedLte() {
