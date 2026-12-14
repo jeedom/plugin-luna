@@ -1153,7 +1153,6 @@ class luna extends eqLogic {
     }
   }
 
-  //non utilisé
   public static function verifLTEScript() {
     $ltetrouver = exec('sudo cat /boot/jeedomLTE');
     if ($ltetrouver == 1) {
@@ -1165,21 +1164,33 @@ class luna extends eqLogic {
     }
   }
 
-  //utilisé dans ajax pas sur que ce soit encore utile
   public static function isLTELuna() {
-    luna::verifLTEScript();
     $maxWaitTime = 60;
     $startTime = time();
-    $isLte = null;
     while (time() - $startTime < $maxWaitTime) {
+      luna::verifLTEScript();
       $isLte = config::byKey('isLte', 'luna', null);
       if ($isLte != null) {
-        break;
-      } else {
-        usleep(500000);
+        return $isLte;
       }
+      usleep(500000);
     }
-    return $isLte;
+    return null;
+  }
+
+  /**
+   * Relance une détection complète du modem.
+   * Sans modem, jeedomLTE conclut en 325 s environ (allumage 40 s, attente 60 s,
+   * puis 5 relances de 45 s) : on attend jusqu'à 6 minutes.
+   */
+  public static function detectLte() {
+    set_time_limit(420);
+    config::remove('isLte', 'luna');
+    config::remove('4G', 'luna');
+    shell_exec('sudo rm -f /boot/jeedomLTE');
+    shell_exec('sudo systemctl enable jeedomLTE.service');
+    luna::startJeedomLTE();
+    return luna::checkLunaLte(true, 360);
   }
 
   public static function detectedLte() {
@@ -1392,34 +1403,38 @@ class luna extends eqLogic {
     return $result;
   }
 
-  public static function checkLunaLte($_wait = true) {
-    $waitFileExist = false;
-    $result = shell_exec('sudo test -f /boot/jeedomLTE && echo "exists" || echo "not exists"');
-    if (trim($result) != "exists" && $_wait) {
-      $maxWaitTime = 180;
+  /**
+   * Lit le résultat de jeedomLTE dans /boot/jeedomLTE (1 = modem, 2 = pas de modem)
+   * en attendant au plus $_maxWaitTime secondes que le fichier apparaisse.
+   * Retourne 'LTE', 'NOLTE' ou null si la détection n'a pas abouti.
+   */
+  public static function checkLunaLte($_wait = true, $_maxWaitTime = 180) {
+    $waitFileExist = (trim(shell_exec('sudo test -f /boot/jeedomLTE && echo "exists" || echo "not exists"')) == "exists");
+    if (!$waitFileExist && $_wait) {
       $startTime = time();
-      $isLte = null;
-      while (time() - $startTime < $maxWaitTime) {
-        $result = shell_exec('sudo test -f /boot/jeedomLTE && echo "exists" || echo "not exists"');
-        if (trim($result) == "exists") {
-          log::add('luna', 'debug', 'Wait for jeedomLTE file');
+      log::add('luna', 'debug', 'Attente du fichier /boot/jeedomLTE');
+      while (time() - $startTime < $_maxWaitTime) {
+        if (trim(shell_exec('sudo test -f /boot/jeedomLTE && echo "exists" || echo "not exists"')) == "exists") {
           $waitFileExist = true;
           break;
-        } else {
-          usleep(500000);
         }
+        usleep(500000);
       }
-    } else {
-      $waitFileExist = true;
     }
     if ($waitFileExist) {
-      $isLte = shell_exec('sudo cat /boot/jeedomLTE');
-      if (trim($isLte) == "2") {
+      $isLte = trim(shell_exec('sudo cat /boot/jeedomLTE'));
+      if ($isLte == "2") {
         config::save('isLte', 'NOLTE', 'luna');
-      } else {
+        return 'NOLTE';
+      }
+      if ($isLte == "1") {
         config::save('isLte', 'LTE', 'luna');
+        return 'LTE';
       }
     }
+    // Fichier absent (détection en cours) ou pas encore écrit : on ne conclut pas
+    log::add('luna', 'debug', 'Detection LTE non aboutie, isLte reste indetermine');
+    return null;
   }
 
   //Todo a supprimer dans l'avenir
