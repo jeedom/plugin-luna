@@ -166,8 +166,8 @@ var LTE_DETECT_POLL_MS = 5000
 var LTE_DETECT_MAX_MS = 480000
 
 function lunaLteDetectEnd(_level, _message) {
-  clearInterval(window.lunaLteDetectPoll)
-  window.lunaLteDetectPoll = null
+  clearInterval(window.lunaLteDetectTimer)
+  window.lunaLteDetectTimer = null
   $.hideLoading()
   if (_message) {
     $('#div_alert').showAlert({ message: _message, level: _level })
@@ -187,7 +187,7 @@ function lunaLteDetectPoll(_start) {
       // Erreur passagère (réseau, proxy) : on réessaie au prochain passage
     },
     success: function(data) {
-      if (!window.lunaLteDetectPoll) {
+      if (!window.lunaLteDetectTimer) {
         return
       }
       if (data.state == 'ok' && (data.result == 'LTE' || data.result == 'NOLTE')) {
@@ -201,9 +201,10 @@ function lunaLteDetectPoll(_start) {
 }
 
 document.getElementById('bt_detectLte')?.addEventListener('click', function() {
-  if (window.lunaLteDetectPoll) {
+  if (window.lunaLteDetectTimer) {
     return
   }
+  window.lunaLteDetectTimer = -1 // verrou pendant l'appel à detectLte
   $.showLoading()
   domUtils.ajax({
     type: "POST",
@@ -213,18 +214,20 @@ document.getElementById('bt_detectLte')?.addEventListener('click', function() {
     },
     dataType: 'json',
     error: function(request, status, error) {
+      window.lunaLteDetectTimer = null
       $.hideLoading()
       handleAjaxError(request, status, error)
     },
     success: function(data) {
       if (data.state != 'ok') {
+        window.lunaLteDetectTimer = null
         $.hideLoading()
         $('#div_alert').showAlert({ message: data.result, level: 'danger' })
         return
       }
       $('#div_alert').showAlert({ message: '{{Détection du module LTE en cours, cela peut prendre jusqu\'à 6 minutes}}...', level: 'success' })
       var start = Date.now()
-      window.lunaLteDetectPoll = setInterval(function() {
+      window.lunaLteDetectTimer = setInterval(function() {
         $.showLoading()
         lunaLteDetectPoll(start)
       }, LTE_DETECT_POLL_MS)

@@ -346,18 +346,21 @@ sendVarToJS('isLte', $isLte);
 			async: true,
 			global: false,
 			error: function(request, status, error) {
+				clearInterval(window.intervalAlertLTE);
+				clearInterval(intervalLTE);
+				$.hideLoading();
 				handleAjaxError(request, status, error);
 			},
 			success: function(data) {
+				clearInterval(window.intervalAlertLTE);
+				clearInterval(intervalLTE);
+				$.hideLoading();
 				if (data.state != 'ok') {
 					$('#div_alert').showAlert({
 						message: data.result,
 						level: 'danger'
 					});
 				} else {
-					clearInterval(window.intervalAlertLTE);
-					clearInterval(intervalLTE);
-					$.hideLoading();
 					if (data.result == 'LTE' || data.result == 'NOLTE') {
 						location.reload();
 					} else {
