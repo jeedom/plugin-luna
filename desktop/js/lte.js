@@ -159,3 +159,78 @@ $('#bt_saveLTE').off('click').on('click', function(event) {
       }
     });
   });
+
+// Détection LTE : detectLte relance jeedomLTE et répond aussitôt, puis on interroge
+// lteDetectionStatus toutes les 5 s (requêtes courtes, compatibles avec un accès distant).
+var LTE_DETECT_POLL_MS = 5000
+var LTE_DETECT_MAX_MS = 480000
+
+function lunaLteDetectEnd(_level, _message) {
+  clearInterval(window.lunaLteDetectTimer)
+  window.lunaLteDetectTimer = null
+  $.hideLoading()
+  if (_message) {
+    $('#div_alert').showAlert({ message: _message, level: _level })
+  }
+}
+
+function lunaLteDetectPoll(_start) {
+  domUtils.ajax({
+    type: "POST",
+    url: "plugins/luna/core/ajax/luna.ajax.php",
+    data: {
+      action: "lteDetectionStatus"
+    },
+    dataType: 'json',
+    global: false,
+    error: function() {
+      // Erreur passagère (réseau, proxy) : on réessaie au prochain passage
+    },
+    success: function(data) {
+      if (!window.lunaLteDetectTimer) {
+        return
+      }
+      if (data.state == 'ok' && (data.result == 'LTE' || data.result == 'NOLTE')) {
+        lunaLteDetectEnd()
+        location.reload()
+      } else if (Date.now() - _start > LTE_DETECT_MAX_MS) {
+        lunaLteDetectEnd('warning', '{{La détection du module LTE n\'a pas abouti, réessayez.}}')
+      }
+    }
+  })
+}
+
+document.getElementById('bt_detectLte')?.addEventListener('click', function() {
+  if (window.lunaLteDetectTimer) {
+    return
+  }
+  window.lunaLteDetectTimer = -1 // verrou pendant l'appel à detectLte
+  $.showLoading()
+  domUtils.ajax({
+    type: "POST",
+    url: "plugins/luna/core/ajax/luna.ajax.php",
+    data: {
+      action: "detectLte"
+    },
+    dataType: 'json',
+    error: function(request, status, error) {
+      window.lunaLteDetectTimer = null
+      $.hideLoading()
+      handleAjaxError(request, status, error)
+    },
+    success: function(data) {
+      if (data.state != 'ok') {
+        window.lunaLteDetectTimer = null
+        $.hideLoading()
+        $('#div_alert').showAlert({ message: data.result, level: 'danger' })
+        return
+      }
+      $('#div_alert').showAlert({ message: '{{Détection du module LTE en cours, cela peut prendre jusqu\'à 6 minutes}}...', level: 'success' })
+      var start = Date.now()
+      window.lunaLteDetectTimer = setInterval(function() {
+        $.showLoading()
+        lunaLteDetectPoll(start)
+      }, LTE_DETECT_POLL_MS)
+    }
+  })
+})

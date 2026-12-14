@@ -69,11 +69,7 @@ sendVarToJS('isLte', $isLte);
 			<li role="presentation"><a href="#commandtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-list"></i> {{Commandes}}</a></li>
 			<li role="presentation"><a href="#wifitab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-wifi"></i> {{WIFI}}</a></li>
 			<li role="presentation"><a href="#ethernettab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-network-wired"></i> {{Ethernet}}</a></li>
-			<?php
-			if ($isLte == 'LTE') {
-				echo '<li role="presentation"><a href="#LTEtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-signal" ></i> {{LTE}}</a></li>';
-			}
-			?>
+			<li role="presentation"><a href="#LTEtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-signal"></i> {{LTE}}</a></li>
 			<?php
 			if (luna::loraTabVisible()) {
 				echo '<li role="presentation"><a href="#LORAtab" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-satellite-dish"></i> Lora</a></li>';
@@ -350,25 +346,29 @@ sendVarToJS('isLte', $isLte);
 			async: true,
 			global: false,
 			error: function(request, status, error) {
+				clearInterval(window.intervalAlertLTE);
+				clearInterval(intervalLTE);
+				$.hideLoading();
 				handleAjaxError(request, status, error);
 			},
 			success: function(data) {
+				clearInterval(window.intervalAlertLTE);
+				clearInterval(intervalLTE);
+				$.hideLoading();
 				if (data.state != 'ok') {
 					$('#div_alert').showAlert({
 						message: data.result,
 						level: 'danger'
 					});
 				} else {
-					clearInterval(window.intervalAlertLTE);
-					clearInterval(intervalLTE);
-					if (data.result == 'LTE') {
+					if (data.result == 'LTE' || data.result == 'NOLTE') {
+						location.reload();
+					} else {
 						$('#div_alert').showAlert({
-							message: 'LTE Operationnel',
-							level: 'danger'
+							message: '{{La détection du module LTE n\'a pas encore abouti (elle peut prendre jusqu\'à 6 minutes). Rechargez la page plus tard ou relancez-la depuis l\'onglet LTE.}}',
+							level: 'warning'
 						});
 					}
-					$.hideLoading();
-					location.reload();
 				}
 			}
 		});

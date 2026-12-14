@@ -48,7 +48,8 @@ function luna_install() {
 	}
 	exec('sudo chmod +x ' . __DIR__ . '/../resources/fix_debian_repo.sh');
 	exec('sudo ' . __DIR__ . '/../resources/fix_debian_repo.sh');
-	config::save('isLte', 'NOLTE', 'luna');
+	// Indéterminé tant que jeedomLTE n'a pas conclu (checkLunaLte ci-dessous ou onglet LTE)
+	config::remove('isLte', 'luna');
 	luna::patchLuna('install');
 	$eqLogic = luna::byLogicalId('wifi', 'luna');
 	if (!is_object($eqLogic)) {
@@ -95,7 +96,7 @@ function luna_update() {
 	exec('sudo ' . __DIR__ . '/../resources/fix_debian_repo.sh');
 	$result = shell_exec('sudo test -f /boot/jeedomLTE && echo "exists" || echo "not exists"');
 	if (trim($result) != "exists") {
-		config::save('isLte', 'NOLTE', 'luna');
+		config::remove('isLte', 'luna');
 	}
 	luna::stopJeedomLTE();
 	luna::patchLuna('update');
