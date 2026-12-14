@@ -6,6 +6,14 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 14/12/2026
+
+- L'onglet LTE est toujours affiché. Tant qu'aucun module n'a été détecté, il propose un bouton *Détecter le module LTE* qui relance la détection (jusqu'à 6 minutes)
+- À l'ouverture du plugin, une détection qui n'aboutit pas affiche un avertissement au lieu de laisser l'écran de chargement indéfiniment
+- Installation et mise à jour : la présence du module LTE n'est plus forcée à « absent » tant que la détection n'a pas conclu
+- Image Debian 13 : une Luna dont la détection est en cours n'est plus considérée comme équipée d'un module LTE
+- Le fichier du service `jeedomLTE` est mis à jour à chaque mise à jour du plugin ; le service n'est réactivé que si aucune détection n'a conclu
+
 # 10/12/2026
 
 - Image Debian 13 : nouvelle bascule Internet. NetworkManager gère seul la perte de lien ; le script ne fait plus qu'abaisser à chaud la priorité d'un Ethernet ou d'un Wi-Fi sans Internet (3 cibles testées), sans relancer les connexions ni toucher à la 4G, et tout est rétabli à l'arrêt du service. Les pénalités enregistrées par l'ancienne version sont retirées

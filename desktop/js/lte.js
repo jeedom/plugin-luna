@@ -177,7 +177,6 @@ document.getElementById('bt_detectLte')?.addEventListener('click', function() {
       action: "detectLte"
     },
     dataType: 'json',
-    timeout: 330000,
     error: function(request, status, error) {
       clearInterval(window.intervalAlertDetectLte);
       clearInterval(intervalDetectLte);

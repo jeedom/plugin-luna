@@ -222,7 +222,7 @@ $modem       = luna::recuperationConfigModem();
 		</center>
 		<br />
 		<div class="alert alert-warning">
-			<i class="fas fa-exclamation-triangle"></i> {{La détection redémarre le modem et peut prendre jusqu'à 5 minutes.}}
+			<i class="fas fa-exclamation-triangle"></i> {{La détection redémarre le modem et peut prendre jusqu'à 6 minutes.}}
 		</div>
 	</div>
 <?php
