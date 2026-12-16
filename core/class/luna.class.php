@@ -37,6 +37,14 @@ class luna extends eqLogic {
     return is_executable(self::NATIVE_CONTROL);
   }
 
+  public static function additionnalDependancyCheck() {
+    if (!self::isNativeImage()) {
+      return array();
+    }
+    exec('sh ' . escapeshellarg(__DIR__ . '/../../resources/security-updates.sh') . ' --check', $output, $status);
+    return array('state' => $status === 0 ? 'ok' : 'nok');
+  }
+
   public static function nativeControl($_action, $_settings = array()) {
     $process = proc_open(
       array('sudo', '-n', '--', self::NATIVE_CONTROL, $_action),

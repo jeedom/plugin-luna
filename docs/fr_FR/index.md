@@ -27,13 +27,23 @@ Si elle ne clignote pas :
 # Image Debian 13 (Jeedom natif)
 
 Sur une Luna flashée avec l'image Debian 13 « Jeedom natif », le plugin est préinstallé.
-Il détecte cette image et pilote le matériel avec les outils qu'elle fournit, sans modifier le système :
+Il détecte cette image et pilote le matériel avec les outils qu'elle fournit.
 
 - **Batterie et anneau** : commandes de l'image (`/usr/libexec/luna-control`). L'anneau propose en plus le mode *Automatique (batterie)*.
 - **Carte micro-SD** : insérer une carte déjà formatée en ext4. Les sauvegardes vont dans `/mnt/lunasd/jeedom-backup`. Le partitionnement depuis le plugin n'est pas disponible.
 - **LoRa** : le packet forwarder est fourni par l'image (service `luna-lora`). L'onglet affiche son état et l'EUI de la passerelle, repris automatiquement par le plugin LNS. Si aucun concentrateur n'est détecté, l'onglet propose de relancer la détection ; le détail est dans `journalctl -u luna-lora.service`.
 - **4G** : le plugin installe le service `jeedomLTE`, qui alimente le modem comme sur l'ancien système.
 - **Restore** et **Factory reset par bouton** ne sont pas disponibles : la Luna se réinstalle par flash USB.
+
+## Mises à jour de sécurité
+
+Sur l’image Debian 13 native, Debian installe chaque jour les correctifs de son dépôt de sécurité. Le noyau de la Luna, `flash-kernel` et les dépôts tiers restent exclus. Certains services peuvent redémarrer, mais la box ne redémarre pas automatiquement. APT nettoie les archives obsolètes tous les sept jours.
+
+Le plugin conserve la configuration fournie par l’image. Sur les premières images Debian 13, il active les correctifs lors de l’installation de ses dépendances, sans nécessiter de nouveau flash. Si vous avez désactivé l’installation automatique des dépendances, relancez-les depuis la configuration du plugin.
+
+La **configuration du plugin** indique si les mises à jour sont actives et affiche la date du dernier passage réussi. Le compteur additionne les paquets installés ou mis à jour automatiquement le jour de ce passage, jusqu’à l’heure indiquée. Un zéro signifie qu’aucun paquet n’a été traité. En l’absence de date ou d’historique lisible, le compteur indique **Indisponible**.
+
+Consultez le journal `luna_packages` pour l’activation et `/var/log/unattended-upgrades/unattended-upgrades.log` pour les installations quotidiennes.
 
 # Les fonctionnalités du plugin Luna
 
