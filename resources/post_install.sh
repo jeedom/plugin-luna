@@ -10,6 +10,4 @@ cd $BASEDIR
 if [ ! -x /usr/libexec/luna-control ]; then
 	cd dsled
 	sudo make
-else
-	sh "$BASEDIR/security-updates.sh" --install
 fi
