@@ -8,6 +8,7 @@
 
 # 16/12/2026
 
+- Alerte après 7 jours sans actualisation des dépôts ou vérification réussie des correctifs. Un message distinct indique quand redémarrer toute la box pour appliquer les mises à jour.
 - Sur les Luna sous Debian 13 native, activation des correctifs automatiques de sécurité Debian si l’image ne les fournit pas encore. Le noyau et `flash-kernel` restent exclus.
 - Affichage de l’état, du dernier passage réussi et du nombre de paquets traités dans la configuration du plugin.
 

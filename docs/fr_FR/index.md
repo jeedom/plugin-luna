@@ -43,6 +43,10 @@ Le plugin conserve la configuration fournie par l’image. Sur les premières im
 
 La **configuration du plugin** indique si les mises à jour sont actives et affiche la date du dernier passage réussi. Le compteur additionne les paquets installés ou mis à jour automatiquement le jour de ce passage, jusqu’à l’heure indiquée. Un zéro signifie qu’aucun paquet n’a été traité. En l’absence de date ou d’historique lisible, le compteur indique **Indisponible**.
 
+Le plugin contrôle chaque heure la dernière actualisation des dépôts et le dernier passage réussi. Sans succès pendant **7 jours** pour l’une de ces tâches, un message apparaît dans Jeedom. La configuration indique quelle tâche est en retard. Une vérification réussie sans paquet à installer suffit.
+
+Si Debian demande un redémarrage ou si `needrestart` détecte des bibliothèques obsolètes encore utilisées, un autre message vous invite à **redémarrer la box complète**. Choisissez un moment où vos automatismes peuvent être interrompus. Le contrôle ne relance aucun service. Chaque message disparaît au prochain contrôle une fois le problème résolu.
+
 Consultez le journal `luna_packages` pour l’activation et `/var/log/unattended-upgrades/unattended-upgrades.log` pour les installations quotidiennes.
 
 # Les fonctionnalités du plugin Luna
