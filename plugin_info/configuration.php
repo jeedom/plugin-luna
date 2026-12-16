@@ -17,43 +17,7 @@
 
 require_once dirname(__FILE__) . '/../../../core/php/core.inc.php';
 include_file('core', 'authentification', 'php');
-if (!isConnect('admin')) {
-  throw new Exception('{{401 - Accès non autorisé}}');
+if (!isConnect()) {
+  include_file('desktop', '404', 'php');
+  die();
 }
-
-$updates = luna::securityUpdatesStatus();
-if ($updates === null) {
-  return;
-}
-?>
-<div class="row">
-  <p class="col-sm-3">
-    <strong>{{Mises à jour de sécurité}}</strong><br>
-    <?php if (!$updates['active']) { ?>
-      <span class="label label-warning">{{À vérifier}}</span>
-      {{Relancez les dépendances du plugin.}}
-    <?php } elseif ($updates['listsLate'] || $updates['runLate']) { ?>
-      <span class="label label-warning">{{En retard}}</span>
-    <?php } else { ?>
-      <span class="label label-success">{{Actives}}</span>
-    <?php } ?>
-  </p>
-  <p class="col-sm-3">
-    <strong>{{Actualisation des dépôts}}</strong><br>
-    <?= $updates['lastUpdate'] ? date('d/m/Y H:i', $updates['lastUpdate']) : '{{Aucun passage enregistré}}' ?>
-    <?php if ($updates['listsLate']) { ?><br><span class="label label-warning">{{Depuis au moins 7 jours}}</span><?php } ?>
-  </p>
-  <p class="col-sm-3">
-    <strong>{{Dernier passage réussi}}</strong><br>
-    <?= $updates['lastRun'] ? date('d/m/Y H:i', $updates['lastRun']) : '{{Aucun passage enregistré}}' ?>
-    <?php if ($updates['runLate']) { ?><br><span class="label label-warning">{{Depuis au moins 7 jours}}</span><?php } ?>
-  </p>
-  <p class="col-sm-3">
-    <strong>{{Paquets installés ou mis à jour}}</strong>
-    <i class="fas fa-question-circle tooltips" title="{{Total des installations et mises à jour automatiques le jour du dernier passage réussi, jusqu’à celui-ci.}}"></i><br>
-    <?= $updates['packages'] ?? '{{Indisponible}}' ?>
-  </p>
-</div>
-<?php if ($updates['reboot'] || message::byPluginLogicalId('luna', 'securityReboot')) { ?>
-  <div class="alert alert-warning" role="alert">{{Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.}}</div>
-<?php } ?>

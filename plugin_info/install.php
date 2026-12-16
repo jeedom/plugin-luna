@@ -87,6 +87,9 @@ function luna_install() {
 }
 
 function luna_update() {
+	// Retirer uniquement les anciennes alertes de la bêta.
+	message::removeByPluginLogicalId('luna', 'securityUpdatesLate');
+	message::removeByPluginLogicalId('luna', 'securityReboot');
 	if (luna::isNativeImage()) {
 		luna_createEquipment(__('Mise à jour du module Luna', __FILE__));
 		luna::installNative('update');
