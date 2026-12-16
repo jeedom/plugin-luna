@@ -17,7 +17,32 @@
 
 require_once dirname(__FILE__) . '/../../../core/php/core.inc.php';
 include_file('core', 'authentification', 'php');
-if (!isConnect()) {
-  include_file('desktop', '404', 'php');
-  die();
+if (!isConnect('admin')) {
+  throw new Exception('{{401 - Accès non autorisé}}');
 }
+
+exec('sh ' . escapeshellarg(__DIR__ . '/../resources/security-updates.sh') . ' --status', $updates, $status);
+if ($status === 0 && empty($updates)) {
+  return;
+}
+?>
+<div class="row">
+  <p class="col-sm-4">
+    <strong>{{Mises à jour de sécurité}}</strong><br>
+    <?php if (($updates[0] ?? '') === 'active') { ?>
+      <span class="label label-success">{{Actives}}</span>
+    <?php } else { ?>
+      <span class="label label-warning">{{À vérifier}}</span>
+      {{Relancez les dépendances du plugin.}}
+    <?php } ?>
+  </p>
+  <p class="col-sm-4">
+    <strong>{{Dernier passage réussi}}</strong><br>
+    <?= isset($updates[1]) ? date('d/m/Y H:i', (int) $updates[1]) : '{{Aucun passage enregistré}}' ?>
+  </p>
+  <p class="col-sm-4">
+    <strong>{{Paquets installés ou mis à jour}}</strong>
+    <i class="fas fa-question-circle tooltips" title="{{Total des installations et mises à jour automatiques le jour du dernier passage réussi, jusqu’à celui-ci.}}"></i><br>
+    <?= isset($updates[2]) ? (int) $updates[2] : '{{Indisponible}}' ?>
+  </p>
+</div>

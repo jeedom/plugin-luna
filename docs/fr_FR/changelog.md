@@ -6,6 +6,11 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 16/12/2026
+
+- Sur les Luna sous Debian 13 native, activation des correctifs automatiques de sécurité Debian si l’image ne les fournit pas encore. Le noyau et `flash-kernel` restent exclus.
+- Affichage de l’état, du dernier passage réussi et du nombre de paquets traités dans la configuration du plugin.
+
 # 14/12/2026
 
 - L'onglet LTE est toujours affiché. Tant qu'aucun module n'a été détecté, il propose un bouton *Détecter le module LTE* qui relance la détection (jusqu'à 6 minutes) et en suit l'avancement
