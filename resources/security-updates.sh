@@ -15,6 +15,7 @@ fi
 
 if [ "${1:-}" = --check ]; then
     command -v unattended-upgrade >/dev/null
+    [ -x /usr/sbin/needrestart ]
     cmp -s "$source_file" "$target"
     for timer in apt-daily.timer apt-daily-upgrade.timer; do
         systemctl is-enabled --quiet "$timer"
@@ -34,6 +35,7 @@ if [ "${1:-}" = --status ]; then
     stamp=/var/lib/apt/periodic/upgrade-stamp
     [ -f "$stamp" ] || exit 0
     date -r "$stamp" +%s
+    [ "${2:-}" != --brief ] || exit 0
 
     # Un même passage peut produire plusieurs transactions APT.
     history=/var/log/apt/history.log
@@ -57,9 +59,9 @@ fi
 [ "${1:-}" = --install ] || exit 1
 # Poser la restriction avant que le paquet puisse activer les mises à jour.
 install -C -m 0644 "$source_file" "$target"
-if ! command -v unattended-upgrade >/dev/null; then
+if ! command -v unattended-upgrade >/dev/null || [ ! -x /usr/sbin/needrestart ]; then
     apt-get update || echo "Échec de l’actualisation APT. Tentative d’installation avec les index disponibles." >&2
-    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 \
-        -y --no-remove --no-install-recommends install unattended-upgrades
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=60 \
+        -y --no-remove --no-install-recommends --no-upgrade install unattended-upgrades needrestart
 fi
 systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
