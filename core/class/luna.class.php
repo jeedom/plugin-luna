@@ -102,11 +102,7 @@ class luna extends eqLogic {
     exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../data/patchs/lte/jeedomLTE.service') . ' /etc/systemd/system/jeedomLTE.service');
     exec('sudo systemctl daemon-reload');
     self::startJeedomLTE(true);
-    // NetworkManager handles link loss; this failover only demotes a link without Internet.
-    exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../resources/failover-native.sh') . ' /usr/local/bin/failover.sh');
-    exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../resources/failover-native.service') . ' /etc/systemd/system/failover.service');
-    exec('sudo systemctl daemon-reload');
-    exec('sudo systemctl try-restart failover.service');
+    self::installFailover();
     luna::installLora();
     luna::checkLunaLte(false);
   }
@@ -822,6 +818,7 @@ class luna extends eqLogic {
     message::add(__CLASS__, __('Patch Luna', __FILE__));
     exec('sudo cp -r ' . __DIR__ . '/../../data/patchs/root/* /');
     exec('sudo ' . __DIR__ . '/../../data/patchs/patchLuna.sh ' . $arg);
+    self::installFailover();
     message::add(__CLASS__, __('Patch Luna Fini', __FILE__));
   }
 
@@ -1206,6 +1203,11 @@ class luna extends eqLogic {
   //   message::add(__CLASS__, __('LTE > Merci de lancer la détection depuis le plugin Luna', __FILE__));
   // }
 
+  // Certains forfaits ne fournissent qu'une IPv6. Une seule famille suffit.
+  private static function lteIpSettings() {
+    return array('ipv4.method' => 'auto', 'ipv6.method' => 'auto', 'ipv4.may-fail' => 'yes', 'ipv6.may-fail' => 'yes');
+  }
+
   public static function configjsonlte() {
     $isLte = config::byKey('isLte', 'luna', null);
     if ($isLte == 'NOLTE' || $isLte == null) {
@@ -1215,7 +1217,6 @@ class luna extends eqLogic {
     if (!is_object($luna)) {
       return;
     }
-    $mode = $luna->getConfiguration('lteIpMode', 'ipv4');
     $apn = trim((string) $luna->getConfiguration('lteApn'));
     $settings = array(
       'gsm.auto-config' => 'no',
@@ -1223,11 +1224,6 @@ class luna extends eqLogic {
       'gsm.username' => $luna->getConfiguration('lteUser'),
       'gsm.password' => $luna->getConfiguration('ltePassword'),
       'gsm.pin' => $luna->getConfiguration('ltePin'),
-      'ipv4.method' => $mode === 'ipv6' ? 'disabled' : 'auto',
-      'ipv6.method' => in_array($mode, array('ipv6', 'dual'), true) ? 'auto' : 'disabled',
-      // En double pile, une seule famille disponible suffit pour activer le profil.
-      'ipv4.may-fail' => 'yes',
-      'ipv6.may-fail' => 'yes',
       'connection.multi-connect' => '3',
       'connection.autoconnect-retries' => '0',
       'connection.auth-retries' => '0'
@@ -1238,7 +1234,7 @@ class luna extends eqLogic {
       $settings['gsm.initial-eps-bearer-configure'] = $apn === '' ? 'no' : 'yes';
     }
 
-    // Appliquer les deux familles en une fois, y compris au passage d'IPv4 seule à IPv6 seule.
+    $settings += self::lteIpSettings();
     exec('sudo nmcli -g NAME connection show', $profiles, $status);
     $matches = count(array_keys($profiles, 'JeedomLTE', true));
     if ($status !== 0 || $matches > 1) {
@@ -1528,10 +1524,6 @@ class luna extends eqLogic {
       return;
     }
     shell_exec('sudo rm /boot/jeedomLTE');
-    shell_exec('sudo cp ' . __DIR__ . '/../../resources/failover.sh /usr/local/bin/failover.sh');
-    shell_exec('sudo cp ' . __DIR__ . '/../../resources/failover.service /etc/systemd/system/failover.service');
-    shell_exec('sudo chmod +x /usr/local/bin/failover.sh');
-    shell_exec('sudo systemctl daemon-reload');
     self::startJeedomLTE();
     plugin::byId('luna')->callInstallFunction('install');
   }
@@ -1648,6 +1640,38 @@ class luna extends eqLogic {
     return true;
   }
 
+  private static function installFailover() {
+    $dir = __DIR__ . '/../../resources/';
+    $unit = self::isNativeImage() ? 'failover-native.service' : 'failover.service';
+    $files = array(
+      'failover.sh' => array('0755', '/usr/local/bin/failover.sh'),
+      $unit => array('0644', '/etc/systemd/system/failover.service'),
+      'luna-lte-dispatcher' => array('0755', '/etc/NetworkManager/dispatcher.d/90-luna-lte')
+    );
+    foreach ($files as $file => list($mode, $target)) {
+      exec('sudo install -D -m ' . $mode . ' ' . escapeshellarg($dir . $file) . ' ' . escapeshellarg($target), $output, $status);
+      if ($status !== 0) {
+        throw new Exception(__('Impossible d’installer la gestion de la bascule réseau.', __FILE__));
+      }
+    }
+    exec('sudo systemctl daemon-reload');
+
+    // Migrer uniquement le profil GSM du plugin, sans réactiver la connexion en cours.
+    exec('sudo nmcli -t --escape no -f NAME,TYPE connection show', $profiles, $status);
+    if ($status === 0 && count(preg_grep('/^JeedomLTE:/', $profiles)) === 1 && in_array('JeedomLTE:gsm', $profiles, true)) {
+      $command = 'sudo nmcli connection modify id JeedomLTE';
+      foreach (self::lteIpSettings() as $key => $value) {
+        $command .= ' ' . $key . ' ' . $value;
+      }
+      exec($command, $output, $status);
+      if ($status !== 0) {
+        log::add(__CLASS__, 'warning', __('Impossible de mettre à jour le profil IP de JeedomLTE.', __FILE__));
+      }
+    }
+    exec('sudo /usr/local/bin/failover.sh routes');
+    exec('sudo systemctl try-restart failover.service');
+  }
+
   public static function applyFailover($type = "") {
     $eqLogic = eqLogic::byLogicalId('wifi', __CLASS__);
     if (is_object($eqLogic)) {
@@ -1660,7 +1684,7 @@ class luna extends eqLogic {
     }
     $connectivity = '/etc/NetworkManager/conf.d/90-luna-failover.conf';
     if ($type == 'desactivateFailover') {
-      // On the Debian 13 image, ExecStopPost restores the route metrics.
+      // ExecStopPost restores the route metrics on both images.
       shell_exec('sudo systemctl disable --now failover.service');
       if (file_exists($connectivity)) {
         shell_exec('sudo rm -f ' . $connectivity);

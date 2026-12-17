@@ -102,16 +102,6 @@ $modem       = luna::recuperationConfigModem();
 										<input type="text" class="eqLogicAttr form-control" data-l1key="id" style="display : none;" />
 									</div>
 									<div class="form-group">
-										<label class="col-lg-3 control-label" for="lteIpMode">{{Protocole IP}}</label>
-										<div class="col-lg-4">
-											<select id="lteIpMode" class="eqLogicAttr form-control form-lte" data-l1key="configuration" data-l2key="lteIpMode">
-												<option value="ipv4">IPv4</option>
-												<option value="dual">IPv4 / IPv6</option>
-												<option value="ipv6">IPv6</option>
-											</select>
-										</div>
-									</div>
-									<div class="form-group">
 										<label class="col-lg-3 control-label" for="lteApn">{{APN}}
 											<sup><i class="fas fa-question-circle tooltips" title="{{Laissez vide pour utiliser l’APN par défaut de l’abonnement.}}"></i></sup>
 										</label>
@@ -149,7 +139,7 @@ $modem       = luna::recuperationConfigModem();
 										</div>
 									</div>
 									<br /><br /><br />
-									<i>{{En mode IPv4 / IPv6, une seule des deux familles suffit pour établir la connexion.}}</i>
+									<i>{{La 4G utilise automatiquement IPv4, IPv6 ou les deux selon le réseau de l’opérateur.}}</i>
 									<br /><br /><br />
 							<?php
 								} //End if modem locked

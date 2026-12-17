@@ -1,228 +1,198 @@
 #!/bin/bash
+# Luna d'usine (PPP) et Debian 13 (QMI). NetworkManager gère les pertes de
+# lien. Ne jamais réactiver une connexion ni faire de reapply sur le modem :
+# sur cdc-wdm0, cela peut effacer son adresse IP. jeedomLTE surveille le modem.
+export LC_ALL=C
+TEST_IPS=${TEST_IPS:-"8.8.8.8 1.1.1.1 9.9.9.9"}
+TEST_IPS6=${TEST_IPS6:-"2606:4700:4700::1111 2001:4860:4860::8888 2620:fe::fe"}
+INTERVAL=${CHECK_MAIN_INTERVAL:-30}
+PENALTY=10000
+RT_TABLE=100
+RT_PRIO=100
 
-# Adresse IP à ping pour vérifier la connectivité Internet
-TEST_IP="8.8.8.8" 
-PING_COUNT=3
-WAIT_TIME=60  # Temps d'attente entre chaque vérification (en secondes)
-
-# Connexions NetworkManager (les noms des connexions)
-# Port filaire : eth0 et "Wired connection 1" sur le système d'usine,
-# end0 et le profil de l'image sur Debian 13.
-ETH_IF=eth0
-ETH_CONN="Wired connection 1"
-if [ -x /usr/libexec/luna-control ]; then
-    ETH_IF=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == "ethernet" && $1 ~ /^en/ {print $1; exit}')
-    ETH_IF=${ETH_IF:-end0}
-    ETH_CONN=$(nmcli -t -f NAME,TYPE connection show | awk -F: '$2 == "802-3-ethernet" {print $1; exit}')
-    ETH_CONN=${ETH_CONN:-Ethernet Luna}
-fi
-WIFI_CONN=""  # Le nom de la connexion WiFi sera détecté automatiquement
-LTE_CONN="JeedomLTE"
-# Modem 4G : ppp0 et son lien série sur le système d'usine. Sur Debian 13,
-# NetworkManager le pilote en QMI : l'interface (wwu1u1i4…) n'existe qu'une fois
-# JeedomLTE active, elle est donc relue à chaque tour.
-LTE_IF=ppp0
-LTE_TTY=/dev/ttyUSB-LTE-Quectel
-if [ -x /usr/libexec/luna-control ]; then
-    LTE_TTY=/dev/ttyLuna-Lte
-fi
-
-# Metrics de base pour les connexions
-ETH_METRIC=100
-WIFI_METRIC=200
-LTE_METRIC=300
-PENALTY_METRIC=10000
-
-# Variables pour suivre les statuts précédents
-prev_eth_status=-1
-prev_wifi_status=-1
-prev_lte_status=-1
-current_active_connection=""
-
-attempts=0  # Initialisation du compteur
-max_attempts=5  # Nombre maximal de tentatives
-
-# Fonction pour obtenir le nom de la connexion WiFi active
-function get_active_wifi() {
-    WIFI_CONN=$(nmcli -t -f NAME,DEVICE connection show --active | grep wlan | cut -d: -f1)
+active_dev() {
+    nmcli -t -f DEVICE,TYPE,STATE device |
+        awk -F: -v t="$1" '$2 == t && $3 == "connected" {print $1; exit}'
 }
 
-# Interface de données du modem sur Debian 13 (ppp0 en attendant la connexion)
-function get_lte_iface() {
-    [ -x /usr/libexec/luna-control ] || return 0
-    local dev
-    dev=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == "gsm" {print $1; exit}')
-    LTE_IF=""
-    [ -n "$dev" ] && LTE_IF=$(nmcli -g GENERAL.IP-IFACE device show "$dev" 2>/dev/null)
-    LTE_IF=${LTE_IF:-ppp0}
+# Le port de contrôle (ttyUSB ou cdc-wdm) ne porte pas les paquets IP.
+lte_iface() {
+    local dev iface
+    dev=$(nmcli -t -f DEVICE,TYPE,CONNECTION device |
+        awk -F: 'NF == 3 && $2 == "gsm" && $3 == "JeedomLTE" {print $1; exit}')
+    [ -n "$dev" ] || return 1
+    iface=$(nmcli -g GENERAL.IP-IFACE device show "$dev" 2>/dev/null)
+    [[ "$iface" =~ ^(ppp[0-9]+|ww[a-zA-Z0-9_.-]+)$ ]] || return 1
+    echo "$iface"
 }
 
-# Fonction pour tester la connectivité Internet sur une connexion
-function check_internet() {
-    local iface=$1
-    if ping -I "$iface" -c "$PING_COUNT" "$TEST_IP" &> /dev/null; then
-        echo "Connectivité OK sur $iface"
-        return 0  # Connexion OK
-    else
-        echo "Pas de connectivité sur $iface"
-        return 1  # Pas de connexion
+# Une route sans métrique explicite a la priorité 0. Ignorer les routes de rejet.
+route_metric() {
+    ip "-$1" route show default dev "$2" 2>/dev/null |
+        awk '$1 == "default" {
+            m=0; for (i=1; i<NF; i++) if ($i=="metric") m=$(i+1)
+            if (!found || m<best) best=m
+            found=1
+        } END {if (found) print best}'
+}
+
+has_internet() {
+    local ip
+    if [ -n "$2" ]; then
+        for ip in $TEST_IPS; do
+            ping -4 -n -q -I "$1" -c 2 -W 2 "$ip" >/dev/null 2>&1 && return 0
+        done
     fi
+    if [ -n "$3" ]; then
+        for ip in $TEST_IPS6; do
+            ping -6 -n -q -I "$1" -c 2 -W 2 "$ip" >/dev/null 2>&1 && return 0
+        done
+    fi
+    return 1
 }
 
-# Fonction pour mettre à jour les métriques de la connexion
-function update_metrics() {
-    local iface=$1
-    local status=$2
-    local prev_status=$3
-
-    if [ "$status" -ne "$prev_status" ]; then
-        if [ "$status" -eq 0 ]; then
-            # Connexion bonne, remettre la métrique à sa valeur par défaut
-            case "$iface" in
-                "$ETH_IF")
-                    nmcli connection modify "$ETH_CONN" ipv4.route-metric "$ETH_METRIC"
-                    nmcli connection up "$ETH_CONN"
-                    ;;
-                wlan0)
-                    nmcli connection modify "$WIFI_CONN" ipv4.route-metric "$WIFI_METRIC"
-                    nmcli connection up "$WIFI_CONN"
-                    ;;
-                "$LTE_IF")
-                    nmcli connection modify "$LTE_CONN" ipv4.route-metric "$LTE_METRIC"
-                    nmcli connection up "$LTE_CONN"
-                    ;;
-            esac
-        elif [ "$status" -eq 1 ]; then
-            # Connexion mauvaise, ajouter la pénalité
-            case "$iface" in
-                "$ETH_IF")
-                    nmcli connection modify "$ETH_CONN" ipv4.route-metric "$((ETH_METRIC + PENALTY_METRIC))"
-                    nmcli connection up "$ETH_CONN"
-                    ;;
-                wlan0)
-                    nmcli connection modify "$WIFI_CONN" ipv4.route-metric "$((WIFI_METRIC + PENALTY_METRIC))"
-                    nmcli connection up "$WIFI_CONN"
-                    ;;
-                "$LTE_IF")
-                    nmcli connection modify "$LTE_CONN" ipv4.route-metric "$((LTE_METRIC + PENALTY_METRIC))"
-                    nmcli connection up "$LTE_CONN"
-                    ;;
-            esac
+check_dev() {
+    local dev m4 m6
+    local -a changes=()
+    dev=$(active_dev "$1")
+    [ -n "$dev" ] || return
+    m4=$(route_metric 4 "$dev")
+    m6=$(route_metric 6 "$dev")
+    [ -n "$m4$m6" ] || return
+    if [ "${2:-}" = stop ] || has_internet "$dev" "$m4" "$m6"; then
+        primary_ok=1
+        if (( m4 >= PENALTY || m6 >= PENALTY )); then
+            nmcli device reapply "$dev" >/dev/null
+        fi
+    else
+        if [ -n "$m4" ] && (( m4 < PENALTY )); then
+            changes+=(ipv4.route-metric "$((m4 + PENALTY))")
+        fi
+        if [ -n "$m6" ] && (( m6 < PENALTY )); then
+            changes+=(ipv6.route-metric "$((m6 + PENALTY))")
+        fi
+        if (( ${#changes[@]} )); then
+            echo "Pas d'Internet sur $dev, priorité abaissée"
+            nmcli device modify "$dev" "${changes[@]}" >/dev/null
         fi
     fi
 }
 
-# Fonction pour basculer vers l'interface avec la meilleure priorité
-function switch_interface() {
-    local eth_status=$1
-    local wifi_status=$2
-    local lte_status=$3
-
-    local new_active_connection=""
-
-    # Vérifie l'ordre de priorité : Ethernet > Wi-Fi > LTE
-    if [ "$eth_status" -eq 0 ]; then
-        new_active_connection="$ETH_CONN"
-    elif [ "$wifi_status" -eq 0 ]; then
-        new_active_connection="$WIFI_CONN"
-    elif [ "$lte_status" -eq 0 ]; then
-        new_active_connection="$LTE_CONN"
-    else
-        echo "Aucune connexion Internet disponible" >&2
-        new_active_connection=""
+# Avec un accès principal IPv4, sa métrique ne peut pas concurrencer une
+# route IPv6. Placer un rejet juste avant la 4G, sans remplacer de route ni
+# masquer les routes plus spécifiques. Ne jamais toucher au profil QMI actif.
+# Le dispatcher rappelle cette fonction même lorsque les sondes sont coupées.
+sync_lte() (
+    flock -w 5 9 || exit 1
+    local lte mobile m6 type dev metric preferred6 wanted="" previous=""
+    lte=$(lte_iface)
+    if [ -n "$lte" ]; then
+        m6=$(route_metric 6 "$lte")
     fi
-
-    # Si la connexion active change, activer la nouvelle connexion
-    if [ "$new_active_connection" != "$current_active_connection" ]; then
-        if [ -n "$new_active_connection" ]; then
-            echo "Basculer vers $new_active_connection"
-            nmcli connection up "$new_active_connection"
-            nmcli connection up "$current_active_connection"
-        fi
-        current_active_connection="$new_active_connection"
-    else
-        echo "La connexion active reste inchangée ($current_active_connection)"
-        echo "La nouvelle connexion ($new_active_connection)"
-    fi
-}
-
-check_modem() {
-    # Récupérer les informations du modem via mmcli
-    modem=$(mmcli -L 2>/dev/null)
-    echo "Checking modem: $modem"
-
-    # Vérifie si mmcli détecte le modem
-    if [[ "$modem" == *"ModemManager"* ]]; then
-        echo "Modem exists in ModemManager."
-    else
-        # Vérifie si $LTE_TTY existe
-        if [[ -L "$LTE_TTY" ]]; then
-            echo "Device $LTE_TTY is present."
-
-            # reboot la box suite à un compteur
-            echo "Checking modem (attempt $((attempts + 1))/$max_attempts): $modem"
-            if (( attempts >= max_attempts - 1 )); then
-                reboot
+    if (( m6 > 1 )); then
+        # En IPv6 seule, la route annoncée par le modem peut garder la
+        # métrique 1024, même si la 4G est placée en tête dans l'onglet Général.
+        mobile=$(nmcli -g ipv4.route-metric connection show id JeedomLTE)
+        [[ "$mobile" =~ ^[0-9]+$ ]] || mobile=$(route_metric 4 "$lte")
+        mobile=${mobile:-$m6}
+        for type in ethernet wifi; do
+            dev=$(active_dev "$type")
+            [ -n "$dev" ] || continue
+            preferred6=$(route_metric 6 "$dev")
+            if [ -n "$preferred6" ] && (( preferred6 < m6 )); then
+                wanted=""
+                break
             fi
-            ((attempts++))
-            return 1  # Modem détecté et lien présent
-        else
-            echo "Device $LTE_TTY is missing."
-            # pas de 4G
-            return 2  # Modem détecté mais lien manquant
-        fi
-        echo "Modem does not exist in ModemManager."
-        return 0  # Modem non détecté
+            metric=$(route_metric 4 "$dev")
+            if [ -n "$metric" ] && (( metric < mobile && metric < PENALTY )); then
+                wanted=$((m6 - 1))
+            fi
+        done
     fi
+    if [ -f /run/luna-lte.metric ]; then
+        read -r previous < /run/luna-lte.metric
+    fi
+    # Ne supprimer que le rejet créé par Luna. Un ajout ne remplace jamais
+    # une route existante et le verrou sérialise dispatcher et supervision.
+    if [[ "$previous" =~ ^[0-9]+$ ]]; then
+        if ip -6 route show default proto 242 | grep -Eq "^unreachable default .*metric $previous( |$)"; then
+            [ "$previous" != "$wanted" ] || exit 0
+            ip -6 route del unreachable default metric "$previous" proto 242 || exit 1
+        fi
+        rm -f /run/luna-lte.metric
+    fi
+    if [ -n "$wanted" ]; then
+        ip -6 route add unreachable default metric "$wanted" proto 242 || exit 1
+        echo "$wanted" > /run/luna-lte.metric
+    fi
+) 9>/run/luna-lte.lock
+
+# Garde la box joignable depuis tout le LAN quand la 4G est la route par défaut :
+# ce qui part avec l'adresse Ethernet repart par la passerelle Ethernet.
+lan_return() {
+    ip rule show >/dev/null 2>&1 || return      # noyau sans routage par règles
+    ip rule del priority $RT_PRIO table $RT_TABLE 2>/dev/null
+    local dev src gw
+    dev=$(active_dev ethernet); [ -n "$dev" ] || return
+    src=$(ip -4 -o addr show dev "$dev" | awk '{split($4, a, "/"); print a[1]; exit}')
+    gw=$(nmcli -g IP4.GATEWAY device show "$dev")
+    [ -n "$src" ] && [ -n "$gw" ] || return
+    ip route replace default via "$gw" dev "$dev" table $RT_TABLE
+    ip rule add priority $RT_PRIO from "$src" table $RT_TABLE
 }
 
-
-# Boucle principale pour surveiller les connexions
-while true; do
-    # Mise à jour du nom de la connexion WiFi active
-    get_active_wifi
-    get_lte_iface
-    
-    # Vérification de la connectivité pour chaque connexion
-    if check_internet "$ETH_IF"; then
-        eth_status=0
-    else
-        eth_status=1
-    fi
-    
-    if [ -n "$WIFI_CONN" ]; then
-        if check_internet "wlan0"; then
-            wifi_status=0
-        else
-            wifi_status=1
+case "$1" in
+    routes) sync_lte; exit $? ;;
+    stop)
+        check_dev ethernet stop
+        check_dev wifi stop
+        if [ -x /usr/libexec/luna-control ]; then
+            ip rule del priority $RT_PRIO table $RT_TABLE 2>/dev/null
+            ip route flush table $RT_TABLE 2>/dev/null
         fi
+        sync_lte
+        exit 0
+        ;;
+esac
+
+nm-online -s -q -t 120
+
+# Retirer uniquement les anciennes pénalités inscrites dans les profils.
+nmcli -t -f UUID,TYPE connection show | while IFS=: read -r uuid type; do
+    case "$type" in 802-3-ethernet|802-11-wireless|gsm) ;; *) continue ;; esac
+    m=$(nmcli -g ipv4.route-metric connection show uuid "$uuid")
+    case "$m" in
+        10100|10200|10300) nmcli connection modify uuid "$uuid" ipv4.route-metric "$((m - PENALTY))" ;;
+    esac
+done
+
+# Tester la 4G uniquement quand les accès principaux sont indisponibles.
+# Ne pas relancer le modem sur un échec ICMP.
+check_lte() {
+    local dev status
+    dev=$(lte_iface)
+    [ -n "$dev" ] || return
+    if has_internet "$dev" "$(route_metric 4 "$dev")" "$(route_metric 6 "$dev")"; then
+        status="Internet disponible sur $dev"
     else
-        wifi_status=2
+        status="Accès Internet non confirmé sur $dev"
     fi
-    
-    if check_internet "$LTE_IF"; then
-        lte_status=0
+    [ "$last_lte" = "$status" ] || echo "$status"
+    last_lte=$status
+}
+
+while true; do
+    primary_ok=0
+    check_dev ethernet
+    check_dev wifi
+    sync_lte
+    if (( primary_ok )); then
+        last_lte=""
     else
-        lte_status=1
-        # ajout option 2 
+        check_lte
     fi
-    
-    # Mettre à jour les métriques uniquement si le statut a changé
-    update_metrics "$ETH_IF" "$eth_status" "$prev_eth_status"
-    update_metrics "wlan0" "$wifi_status" "$prev_wifi_status"
-    update_metrics "$LTE_IF" "$lte_status" "$prev_lte_status"
-    
-    # Basculer vers la meilleure interface disponible uniquement si nécessaire
-    switch_interface "$eth_status" "$wifi_status" "$lte_status"
-
-    # Mettre à jour les statuts précédents
-    prev_eth_status=$eth_status
-    prev_wifi_status=$wifi_status
-    prev_lte_status=$lte_status
-
-    # check_modem
-    check_modem
-
-    # Attendre avant de revérifier
-    sleep "$WAIT_TIME"
+    if [ -x /usr/libexec/luna-control ]; then
+        lan_return
+    fi
+    sleep "$INTERVAL"
 done
