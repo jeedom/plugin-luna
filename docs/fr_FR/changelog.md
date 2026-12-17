@@ -8,6 +8,7 @@
 
 # 17/12/2026
 
+- WiFi : le réseau enregistré est de nouveau affiché au chargement de la page. S'il n'est pas détecté lors d'un scan, il reste sélectionné avec la mention « Non détecté lors du scan » au lieu d'être remplacé par le premier réseau de la liste. La sauvegarde est refusée si aucun réseau n'est sélectionné ([#48](https://github.com/jeedom/plugin-luna/issues/48)).
 - Correction des avertissements PHP 7.4 lors de la vérification de la carte micro-SD et de l’affichage des priorités réseau.
 - La liste des connexions indique l'interface utilisée par NetworkManager, y compris pour la 4G.
 - Le modem LTE démarre de nouveau avec la box après une mise à jour du plugin ou un démarrage manuel. Les Luna détectées sans modem conservent le service désactivé.

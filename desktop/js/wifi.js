@@ -14,6 +14,34 @@
  * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * Remplit la liste des réseaux WiFi en conservant le réseau enregistré :
+ * s'il n'a pas été détecté lors du scan (hors de portée, SSID masqué...), il reste
+ * affiché et sélectionné avec la mention « Non détecté » au lieu d'être remplacé
+ * par le premier réseau de la liste.
+ * networks = null : pas encore de scan (chargement de la page), le réseau enregistré est affiché seul.
+ */
+function setWifiSsidOptions(interface, networks, saved) {
+  var select = $('.eqLogicAttr[data-l1key=configuration][data-l2key=wifi' + interface + 'Ssid]')
+  if (saved === undefined || saved === null) {
+    saved = select.val() || select.data('savedSsid') || ''
+  }
+  select.data('savedSsid', saved)
+  select.empty()
+  if (saved === '') {
+    select.append($('<option>', { value: '' }).text('{{Sélectionnez un réseau}}'))
+  } else if (networks === null) {
+    select.append($('<option>', { value: saved }).text(saved))
+  } else if (!Object.prototype.hasOwnProperty.call(networks, saved)) {
+    select.append($('<option>', { value: saved }).text(saved + ' - {{Non détecté lors du scan}}'))
+  }
+  for (var ssid in networks) {
+    var network = networks[ssid]
+    select.append($('<option>', { value: ssid }).text(network['ssid'] + ' - Signal : ' + network['signal'] + ' Canal : ' + network['channel'] + ' Sécurité - ' + network['security']))
+  }
+  select.val(saved)
+}
+
 function printWifiList(forced = false, interface = 1) {
   console.log(interface)
   $.ajax({// fonction permettant de faire de l'ajax
@@ -34,13 +62,7 @@ function printWifiList(forced = false, interface = 1) {
         $('#div_alert').showAlert({ message: data.result, level: 'danger' })
         return
       }
-      var options = ''
-      for (i in data.result) {
-        options += '<option value="' + i + '">'
-        options += data.result[i]['ssid'] + ' - Signal : ' + data.result[i]['signal'] + ' Canal : ' + data.result[i]['channel'] + ' Sécurité - ' + data.result[i]['security']
-        options += '</option>'
-      }
-      $('.eqLogicAttr[data-l1key=configuration][data-l2key=wifi' + interface + 'Ssid]').empty().html(options)
+      setWifiSsidOptions(interface, data.result)
     }
   })
 }
@@ -63,7 +85,7 @@ function saveWifi(interface, datas) {
     success: function (data) {
       printConnectionsList(interface)
       if (data.state != 'ok') {
-        //$('#div_alert').showAlert({ message: "suppression SSID : "+ssid, level: 'success' })
+        $('#div_alert').showAlert({ message: data.result, level: 'danger' })
         return
       }
     }
