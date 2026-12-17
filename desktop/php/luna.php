@@ -138,21 +138,19 @@ sendVarToJS('isLte', $isLte);
 										</thead>
 										<tbody>
 											<?php
-											$scanresult = shell_exec('sudo nmcli -f UUID,NAME,TYPE,ACTIVE -t -m tabular con show --active');
-											$results = explode("\n", $scanresult);
+											$scanresult = shell_exec('sudo nmcli -t --escape no -f UUID,TYPE,NAME con show --active');
 											$return = array();
-											foreach ($results as $result) {
-												$result = str_replace('\:', '$%$%', $result);
-												$result = preg_replace("#(\r\n|\n\r|\n|\r)#", "", $result);
-												$conDetail = explode(':', $result);
-												$conUUID = $conDetail[0];
-												$conName = $conDetail[1];
-												$conType = $conDetail[2];
-												$conMetric = shell_exec('sudo nmcli -f ipv4.route-metric -t -m tabular con show ' . $conUUID);
-												$conMetric = preg_replace("#(\r\n|\n\r|\n|\r)#", "", $conMetric);
+											foreach (explode("\n", (string) $scanresult) as $result) {
+												// Le nom en dernière colonne peut lui-même contenir des deux-points.
+												$conDetail = explode(':', rtrim($result, "\r"), 3);
+												if (count($conDetail) !== 3 || in_array('', $conDetail, true)) {
+													continue;
+												}
+												list($conUUID, $conType, $conName) = $conDetail;
+												$conMetric = trim((string) shell_exec('sudo nmcli -g ipv4.route-metric con show uuid ' . escapeshellarg($conUUID)));
 												$return[] = array('UUID' => $conUUID, 'name' => $conName, 'type' => $conType, 'metric' => $conMetric);
-												log::add('luna', 'debug', json_encode($return));
 											}
+											log::add('luna', 'debug', json_encode($return));
 											usort($return, function ($a, $b) {
 												return $a['metric'] <=> $b['metric'];
 											});

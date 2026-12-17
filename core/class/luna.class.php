@@ -856,16 +856,7 @@ class luna extends eqLogic {
       // udev only links an SD card holding an ext3 or ext4 file system.
       return self::presentSD();
     }
-    exec('sudo lsblk -f -J 2>&1', $jsonVolumes);
-    $response = false;
-    foreach ($jsonVolumes as $volume) {
-      $valueVolume = json_decode($volume, true);
-      if ($valueVolume['name'] === 'mmcblk2' && $valueVolume['fstype'] === 'ext3') {
-        log::add(__CLASS__, 'debug', 'JSON VOLUME > trouvé');
-        $response = true;
-      }
-    }
-    return $response;
+    return trim((string) shell_exec('sudo lsblk -dn -o FSTYPE /dev/mmcblk2 2>/dev/null')) === 'ext3';
   }
 
   public static function presentSD() {
