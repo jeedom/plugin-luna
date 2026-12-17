@@ -101,7 +101,6 @@ function luna_update() {
 	if (trim($result) != "exists") {
 		config::remove('isLte', 'luna');
 	}
-	luna::stopJeedomLTE();
 	luna::patchLuna('update');
 	$eqLogic = luna::byLogicalId('wifi', 'luna');
 	if (!is_object($eqLogic)) {

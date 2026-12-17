@@ -160,12 +160,12 @@ try {
     ajax::success(luna::configurationPortSms());
   }
 
+  if (init('action') == 'lteModemStatus') {
+    ajax::success(luna::recuperationConfigModem() ? 'ready' : luna::jeedomLTEState());
+  }
+
   if (init('action') == 'startJeedomLTE') {
-    luna::startJeedomLTE();
-    $return = luna::waitLuna('recuperationConfigModem');
-    if ($return) {
-      ajax::success();
-    }
+    ajax::success(luna::startJeedomLTE());
   }
 
   if (init('action') == 'unlockSim') {
