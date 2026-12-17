@@ -102,11 +102,21 @@ $modem       = luna::recuperationConfigModem();
 										<input type="text" class="eqLogicAttr form-control" data-l1key="id" style="display : none;" />
 									</div>
 									<div class="form-group">
-										<label class="col-lg-3 control-label">*{{APN}}
-											<sup><i class="fas fa-question-circle tooltips" title="{{APN pour la partie LTE /!\ Attention il faut des APN de type ipv4 (bouygue : ebouygtel.com, Orange : orange, free : free).}}"></i></sup>
+										<label class="col-lg-3 control-label" for="lteIpMode">{{Protocole IP}}</label>
+										<div class="col-lg-4">
+											<select id="lteIpMode" class="eqLogicAttr form-control form-lte" data-l1key="configuration" data-l2key="lteIpMode">
+												<option value="ipv4">IPv4</option>
+												<option value="dual">IPv4 / IPv6</option>
+												<option value="ipv6">IPv6</option>
+											</select>
+										</div>
+									</div>
+									<div class="form-group">
+										<label class="col-lg-3 control-label" for="lteApn">{{APN}}
+											<sup><i class="fas fa-question-circle tooltips" title="{{Laissez vide pour utiliser l’APN par défaut de l’abonnement.}}"></i></sup>
 										</label>
 										<div class="col-lg-4">
-											<input class="eqLogicAttr form-control form-lte" data-l1key="configuration" data-l2key="lteApn" />
+											<input id="lteApn" class="eqLogicAttr form-control form-lte" data-l1key="configuration" data-l2key="lteApn" placeholder="{{Par défaut}}" />
 										</div>
 									</div>
 									<div class="form-group">
@@ -127,7 +137,7 @@ $modem       = luna::recuperationConfigModem();
 									</div>
 									<div class="form-group">
 										<label class="col-lg-3 control-label">{{Connexion LTE}}
-											<sup><i class="fas fa-question-circle tooltips" title="{{Verification si votre 4G est bien connecté}}"></i></sup>
+											<sup><i class="fas fa-question-circle tooltips" title="{{La coche indique qu’une adresse IPv4 ou IPv6 globale est attribuée à la 4G.}}"></i></sup>
 										</label>
 										<div class="col-lg-4 macLteCoche">
 										</div>
@@ -135,11 +145,11 @@ $modem       = luna::recuperationConfigModem();
 									<br />
 									<div class="form-actions">
 										<div class="col-lg-12">
-											<a class="btn btn-info" id="bt_saveLTE"><i class="fas fa-check-circle"></i> {{Sauvegarder les APN}}</a>
+											<a class="btn btn-info" id="bt_saveLTE"><i class="fas fa-check-circle"></i> {{Sauvegarder la configuration LTE}}</a>
 										</div>
 									</div>
 									<br /><br /><br />
-									<i>*{{Seul l'apn est obligatoire}}</i>
+									<i>{{En mode IPv4 / IPv6, une seule des deux familles suffit pour établir la connexion.}}</i>
 									<br /><br /><br />
 							<?php
 								} //End if modem locked

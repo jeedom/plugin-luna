@@ -62,6 +62,20 @@
     });
   });
 
+function lunaLteAddress(interfaces) {
+  let ipv6 = ''
+  for (const iface of interfaces) {
+    // PPP sur l'image d'usine, QMI (wwan0, wwu…) sur l'image Debian 13.
+    if (iface.ifname !== 'ppp0' && !/^ww/.test(iface.ifname)) continue
+    for (const addr of iface.addr_info || []) {
+      if (!addr.local || addr.scope !== 'global' || addr.tentative || addr.dadfailed) continue
+      if (addr.family === 'inet') return addr.local
+      if (addr.family === 'inet6' && /^[23][0-9a-f]{3}:/i.test(addr.local)) ipv6 = addr.local
+    }
+  }
+  return ipv6
+}
+
 function printEqLogic(_eqLogic) {
   $('.macLteCoche').empty().append('<i class="icon_red fas fa-times"></i>')
   $('.ipLte').hide()
@@ -74,7 +88,12 @@ function printEqLogic(_eqLogic) {
       })
     },
     success: function(_interfaces) {
-      console.log('interfaces', _interfaces) 
+      const lteAddress = lunaLteAddress(_interfaces)
+      if (lteAddress) {
+        $('.macLteCoche').empty().append('<i class="icon_green fas fa-check"></i>')
+        $('.ipLte').text(lteAddress).show()
+        $('#labelLTE').show()
+      }
       _interfaces.forEach(function(_interface) {
           // eth0 on the factory system, end0 on the Debian 13 image
           if(_interface.ifname == 'eth0' || /^en/.test(_interface.ifname)){
@@ -90,18 +109,6 @@ function printEqLogic(_eqLogic) {
             _interface.addr_info.forEach(function(_addr_info) {
               if(_addr_info.family == 'inet'){
                 changeInformation('.ipWifi', _addr_info.local)
-              }
-            })
-          }
-          // ppp0 on the factory system, wwu… (QMI) on the Debian 13 image
-          if(_interface.ifname == 'ppp0' || /^ww/.test(_interface.ifname)){
-            //changeInformation('.macLan', _interface.address)
-            _interface.addr_info.forEach(function(_addr_info) {
-              if(_addr_info.family == 'inet'){
-                $('.macLteCoche').empty().append('<i class="icon_green fas fa-check"></i>')
-                $('.ipLte').show()
-                $('#labelLTE').show()
-                changeInformation('.ipLte', _addr_info.local)
               }
             })
           }

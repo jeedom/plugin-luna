@@ -208,7 +208,7 @@ sendVarToJS('isLte', $isLte);
 									<div class="form-group">
 										<label class="col-lg-4 control-label" id="labelLTE">{{Adresse Ip LTE}}</label>
 										<div class="col-lg-4">
-											<span class="label label-info ipLte" style="font-size:1em;cursor:default;"></span>
+											<span class="label label-info ipLte" style="font-size:1em;cursor:default;white-space:normal;overflow-wrap:anywhere;"></span>
 										</div>
 									</div>
 								<?php
