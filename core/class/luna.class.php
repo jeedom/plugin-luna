@@ -1282,7 +1282,15 @@ class luna extends eqLogic {
 
   // Certains forfaits ne fournissent qu'une IPv6. Une seule famille suffit.
   private static function lteIpSettings() {
-    return array('ipv4.method' => 'auto', 'ipv6.method' => 'auto', 'ipv4.may-fail' => 'yes', 'ipv6.may-fail' => 'yes');
+    return array(
+      'ipv4.method' => 'auto',
+      'ipv6.method' => 'auto',
+      'ipv4.may-fail' => 'yes',
+      'ipv6.may-fail' => 'yes',
+      // Un ancien profil peut interdire la route de secours même en mode automatique.
+      'ipv4.never-default' => 'no',
+      'ipv6.never-default' => 'no'
+    );
   }
 
   public static function configjsonlte() {
