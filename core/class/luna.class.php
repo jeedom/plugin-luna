@@ -572,8 +572,13 @@ class luna extends eqLogic {
     log::add(__CLASS__, 'info', '┌──────────▶︎ :fg-success: Sauvegarde Priorités :/fg: ◀︎───────────' . json_encode($priorities));
     $prio = 1;
     foreach ($priorities as $priority) {
-      shell_exec('sudo nmcli con modify ' . $priority . ' ipv4.route-metric ' . ($prio * 100));
-      shell_exec('sudo nmcli con up ' . $priority);
+      $uuid = escapeshellarg($priority);
+      $metric = $prio * 100;
+      exec("sudo nmcli connection modify uuid $uuid ipv4.route-metric $metric ipv6.route-metric $metric", $output, $status);
+      if ($status !== 0) {
+        throw new Exception(__('Impossible de modifier la priorité réseau.', __FILE__));
+      }
+      shell_exec("sudo nmcli connection up uuid $uuid");
       $prio++;
     }
     return true;
@@ -677,6 +682,7 @@ class luna extends eqLogic {
         break;
       }
     }
+    $isLte = $_interface == 'ppp0' || strpos($_interface, 'ww') === 0;
     if ($_interface == 'ppp0' && !file_exists('/sys/class/net/ppp0')) {
       // Debian 13: the modem uses QMI, its data interface is wwu…
       $lte = trim((string) shell_exec("nmcli -t -f DEVICE,TYPE device | awk -F: '$2 == \"gsm\" {print $1; exit}' | xargs -r nmcli -g GENERAL.IP-IFACE device show 2>/dev/null"));
@@ -686,6 +692,9 @@ class luna extends eqLogic {
     }
     $_interface = escapeshellarg($_interface);
     $interfaceIp = shell_exec("ip -4 -o addr show dev $_interface | awk '{print \$4}' | cut -d/ -f1 | grep -v '127.0.0.1'");
+    if ($isLte && trim((string) $interfaceIp) === '') {
+      $interfaceIp = shell_exec("ip -6 -o addr show dev $_interface to 2000::/3 scope global | awk '!/tentative|dadfailed/ {print \$4; exit}' | cut -d/ -f1");
+    }
     $interfaceMac = shell_exec("sudo ip addr show $_interface | grep -i 'link/ether' | grep -o -E '([[:xdigit:]]{1,2}:){5}[[:xdigit:]]{1,2}' | sed -n 1p");
     return [$interfaceMac, $interfaceIp];
   }
@@ -1207,15 +1216,6 @@ class luna extends eqLogic {
   // }
 
   public static function configjsonlte() {
-    // log::add(__CLASS__, 'debug', 'CONFIG JSON LTE'  . luna::detectedLte());
-    // if (luna::detectedLte() === false) {
-    //   log::add(__CLASS__, 'debug', 'FAUX');
-    //   return;
-    // }
-    // if (luna::detectedLte() === 'scan') {
-    //   log::add(__CLASS__, 'debug', 'FAUX SCAN');
-    //   return;
-    // }
     $isLte = config::byKey('isLte', 'luna', null);
     if ($isLte == 'NOLTE' || $isLte == null) {
       return;
@@ -1224,49 +1224,49 @@ class luna extends eqLogic {
     if (!is_object($luna)) {
       return;
     }
-    $apn = $luna->getConfiguration('lteApn');
-    $user = $luna->getConfiguration('lteUser');
-    $password = $luna->getConfiguration('ltePassword');
-    $pin = $luna->getConfiguration('ltePin');
-    log::add(__CLASS__, 'debug', 'APN > ' . $apn);
-    log::add(__CLASS__, 'debug', 'USER > ' . $user);
-
-    $exist = luna::isWifiProfileexist('JeedomLTE', 'gsm');
-
-    log::add(__CLASS__, 'debug', 'EXISTE > ' . $exist);
-    if ($exist === false) {
-      log::add(__CLASS__, 'debug', 'CREATION DU PROFIL JEEDOMLTE');
-      exec("sudo nmcli connection add type gsm ifname '*' con-name JeedomLTE connection.autoconnect yes");
-    }
-    // Values from the user go to a root shell: always quoted.
-    $settings = array('gsm.apn' => $apn, 'gsm.username' => $user, 'gsm.password' => $password, 'gsm.pin' => $pin);
-    foreach ($settings as $key => $value) {
-      exec('sudo nmcli connection modify JeedomLTE ' . $key . ' ' . escapeshellarg((string) $value));
-    }
+    $mode = $luna->getConfiguration('lteIpMode', 'ipv4');
+    $apn = trim((string) $luna->getConfiguration('lteApn'));
+    $settings = array(
+      'gsm.auto-config' => 'no',
+      'gsm.apn' => $apn,
+      'gsm.username' => $luna->getConfiguration('lteUser'),
+      'gsm.password' => $luna->getConfiguration('ltePassword'),
+      'gsm.pin' => $luna->getConfiguration('ltePin'),
+      'ipv4.method' => $mode === 'ipv6' ? 'disabled' : 'auto',
+      'ipv6.method' => in_array($mode, array('ipv6', 'dual'), true) ? 'auto' : 'disabled',
+      // En double pile, une seule famille disponible suffit pour activer le profil.
+      'ipv4.may-fail' => 'yes',
+      'ipv6.may-fail' => 'yes',
+      'connection.multi-connect' => '3',
+      'connection.autoconnect-retries' => '0',
+      'connection.auth-retries' => '0'
+    );
     if (self::isNativeImage()) {
-      // Attach with the configured APN rather than the modem's default bearer
-      // (cmnet on the EG91), which made the first data calls fail.
-      if ((string) $apn != '') {
-        exec('sudo nmcli connection modify JeedomLTE gsm.initial-eps-bearer-configure yes gsm.initial-eps-bearer-apn ' . escapeshellarg((string) $apn));
-      } else {
-        exec('sudo nmcli connection modify JeedomLTE gsm.initial-eps-bearer-configure no');
-      }
+      // Effacer aussi l'ancien APN d'attachement quand on revient au choix de l'opérateur.
+      $settings['gsm.initial-eps-bearer-apn'] = $apn;
+      $settings['gsm.initial-eps-bearer-configure'] = $apn === '' ? 'no' : 'yes';
     }
 
-    //Auto connect
-    exec('sudo nmcli connection modify JeedomLTE connection.multi-connect 3');
-    exec('sudo nmcli connection modify JeedomLTE connection.autoconnect-retries 0');
-    exec('sudo nmcli connection modify JeedomLTE connection.auth-retries 0');
-
-    exec("sudo nmcli connection modify JeedomLTE ipv6.method disabled");
-    log::add(__CLASS__, 'debug', 'Fin de la configuration LTE > ' . exec("sudo nmcli connection show JeedomLTE"));
-    if (is_object($luna)) {
-      $actived = $luna->getConfiguration('lteActivation');
-      if ($actived == 1) {
-        luna::scanLTEModule();
-      }
-      luna::lteSwitchMaj();
+    // Appliquer les deux familles en une fois, y compris au passage d'IPv4 seule à IPv6 seule.
+    exec('sudo nmcli -g NAME connection show', $profiles, $status);
+    $matches = count(array_keys($profiles, 'JeedomLTE', true));
+    if ($status !== 0 || $matches > 1) {
+      throw new Exception(__('Impossible d’identifier le profil JeedomLTE.', __FILE__));
     }
+    $command = $matches === 1
+      ? 'sudo nmcli connection modify id JeedomLTE'
+      : "sudo nmcli connection add type gsm ifname '*' con-name JeedomLTE connection.autoconnect no";
+    foreach ($settings as $key => $value) {
+      $command .= ' ' . $key . ' ' . escapeshellarg((string) $value);
+    }
+    exec($command, $output, $status);
+    if ($status !== 0) {
+      throw new Exception(__('NetworkManager a refusé la configuration LTE.', __FILE__));
+    }
+    if ($luna->getConfiguration('lteActivation') == 1) {
+      luna::scanLTEModule();
+    }
+    luna::lteSwitchMaj();
   }
 
   public static function lteSwitchMaj() {

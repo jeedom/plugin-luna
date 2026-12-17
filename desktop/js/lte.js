@@ -35,12 +35,12 @@ $('#bt_saveLTE').off('click').on('click', function(event) {
         error: function(request, status, error) {
           handleAjaxError(request, status, error);
         },
-        success: function() {
-            $('#div_alert').showAlert({
-              message: 'Mise à jour LTE',
-              level: 'success'
-            });
-            location.reload();
+        success: function(data) {
+          if (data.state != 'ok') {
+            $('#div_alert').showAlert({ message: data.result, level: 'danger' });
+            return;
+          }
+          location.reload();
         }
       });
     }

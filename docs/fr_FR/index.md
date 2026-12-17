@@ -100,7 +100,7 @@ Dans la partie WiFi du plugin, vous pouvez cocher la case "Hotspot", ce qui vous
 
 > Prioriser les connexions
 
-Vous pouvez dans la page d'accueil du plugin priorisé les connexions pour que la box passe de l'Ethernet au wifi si pas de connexion ou l'inverse.
+Dans l’onglet Général, classez les connexions par ordre de préférence puis sauvegardez. Le plugin applique le même ordre aux routes IPv4 et IPv6. Chaque famille utilise sa première route disponible. La supervision Internet facultative de l’onglet Avancé utilise des tests IPv4. Elle ne permet pas de vérifier une connexion uniquement IPv6.
 
 > Le plugin luna vous permet de vous connecter depuis votre luna à un réseau Wifi (avec ou sans mot de passe).
 
@@ -108,12 +108,17 @@ Pour ce faire, aller dans le plugin luna, puis sélectionner l’équipement Lun
 
 > 4G (uniquement compatible avec les boxs Jeedom Luna 4G)
 
-Détection automatique de la 4G interne à la box. Merci de bien vouloir passer par le plugin Luna et cliquer sur 'Détecter le module LTE' Demande code pin et APN dans la page LTE du plugin Luna.
-si 4G détectée, lancement d'un module de connexion en arrière plan qui passe automatiquement de l'Ethernet ou wifi à la 4G au besoin.
-Les paramétrages se font dans la page LTE du plugin.
+Dans l’onglet **LTE**, lancez au besoin **Détecter le module LTE**, puis renseignez le code PIN si la carte SIM est verrouillée. Activez les données cellulaires et choisissez le **Protocole IP** adapté au forfait.
 
-/!\ Attention Le plugin SMS ne fonctionne pas en meme temps que la 4G sur la Luna 4G./!\
-/!\ Attention il faut des APN de type ipv4 (bouygue : ebouygtel.com, Orange : orange, free : free). /!\
+- **IPv4** conserve le comportement des installations existantes.
+- **IPv4 / IPv6** accepte une connexion avec une seule des deux familles disponibles.
+- **IPv6** demande uniquement une adresse IPv6.
+
+Renseignez l’APN et les identifiants fournis par l’opérateur. Si l’abonnement fournit un APN par défaut, vous pouvez laisser le champ **APN** vide. Cliquez sur **Sauvegarder la configuration LTE**.
+
+La coche verte indique que l’interface 4G possède une IPv4 ou une IPv6 globale. Elle ne vérifie pas l’accès à Internet. Sur un accès uniquement IPv6, la disponibilité des services exclusivement IPv4 dépend des mécanismes de traduction disponibles.
+
+/!\ Attention Le plugin SMS ne fonctionne pas en même temps que la 4G sur la Luna 4G. /!\
 
 > Onglet Avancé
 
