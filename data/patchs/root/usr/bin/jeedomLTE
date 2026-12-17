@@ -26,43 +26,36 @@ if [ ! -f "$LOGFILE" ]; then
     touch "$LOGFILE"
 fi
 chown www-data:www-data $LOGFILE
-DEBUG=true
-
-#Todo: Add debug option with systemctl start jeedomLTE.service option
-# while [[ "$#" -gt 0 ]]; do
-#     case $1 in
-#         --debug) DEBUG=true ;;
-#         --no-debug) DEBUG=false ;;
-#         *) echo "Option inconnue: $1" >&2; exit 1 ;;
-#     esac
-#     shift
-# done
 
 debug_log() {
-    if [ "$DEBUG" = true ]; then
-        echo "DEBUG: $1" >> $LOGFILE
-    fi
+    printf '[%(%F %T)T] DEBUG: %s\n' -1 "$1" >> "$LOGFILE"
 }
 
-_modem_exists() {
-    modem=`mmcli -L`
-    debug_log "Checking modem: $modem"
-    if [[ "$modem" != *"ModemManager"* ]]; then
-        debug_log "Modem does not exist."
-        return 0
+# A failed query is not evidence that the modem disappeared.
+modem_status() {
+    local list id info
+    list=$(LC_ALL=C mmcli -L) || { echo "mmcli -L failed (exit $?)"; return; }
+    if [[ "$list" == "No modems were found" ]]; then
+        echo "no-modem"
+        return
     fi
-    # A SIM read too early leaves the modem failed (sim-missing) until it is
-    # reset: power-cycle it at most twice per boot, then accept a missing SIM.
-    if mmcli -m any 2>/dev/null | grep -q "failed reason: sim-missing"; then
-        n=$(cat /run/jeedomLTE.simretry 2>/dev/null || echo 0)
-        if [ "$n" -lt 2 ]; then
-            echo $((n + 1)) > /run/jeedomLTE.simretry
-            debug_log "Modem failed (sim-missing): restart $((n + 1))/2"
-            return 0
+    if [[ ! "$list" =~ /org/freedesktop/ModemManager1/Modem/([0-9]+) ]]; then
+        echo "Unexpected mmcli -L response"
+        return
+    fi
+
+    id=${BASH_REMATCH[1]}
+    info=$(mmcli -m "$id" -K) || { echo "mmcli -m $id failed (exit $?)"; return; }
+    # A SIM read too early can leave the modem failed. Limit resets to two per boot.
+    if grep -Eq '^modem\.generic\.state-failed-reason[[:space:]]*:[[:space:]]*sim-missing$' <<< "$info"; then
+        if (( sim_retries < 2 )); then
+            echo "sim-missing"
+        else
+            echo "Modem/$id (sim-missing, retry limit reached)"
         fi
+    else
+        echo "Modem/$id"
     fi
-    debug_log "Modem exists."
-    return 1
 }
 
 _change_modem_state() {
@@ -128,65 +121,62 @@ case "$1" in
             mmcli -L 2>/dev/null | grep -q ModemManager && break
             sleep 5
         done
-        while true
-        do
-            debug_log "Start loop."
-            _modem_exists
-            result=$?
-            debug_log "Connection result: $result"
-            if [ $result -eq 1 ]; then
-                debug_log "Modem is already connected."
-                if [ ! -f /boot/jeedomLTE ]; then
-                    echo "1" | tee /boot/jeedomLTE > /dev/null
-                fi
-                content=$(cat /boot/jeedomLTE)
-                if [ "$content" != "1" ]; then
-                    echo "1" | tee /boot/jeedomLTE > /dev/null
-                fi
-                debug_log "Modem is already connected check."
-                DEBUG=false
-                sleep 20
-                continue
-            else
-                DEBUG=true
-                debug_log "Modem is not connected."
-                max_attempts=5
-                for attempt in $(seq 1 $max_attempts); do
-                    debug_log "Reconnection attempt $attempt of $max_attempts."
-                    _modem_off
-                    sleep 5
-                    _modem_on
-                    _modem_read_class_value
-                    if ! _modem_read_class_value; then
-                        debug_log "At least one value is different from 1, action required."
-                        break
-                    fi 
-                    _modem_exists
-                    result=$?
-                    if [ $result -eq 1 ]; then
-                        say="Modem successfully reconnected."
-                        echo $say
-                        debug_log $say
-                        echo "1" | tee /boot/jeedomLTE > /dev/null
-                        break
-                    fi
-                done
-
-                if [ $result -ne 1 ]; then
-                    say="Failure after $max_attempts attempts, disabling the service and stopping the shell."
-                    echo "2" | tee /boot/jeedomLTE > /dev/null
-                    echo $say
-                    debug_log $say
-                    systemctl stop jeedomLTE.service
-                    systemctl disable jeedomLTE.service
-                    systemctl daemon-reload
-                    systemctl reset-failed
-                    _modem_off 
-                    kill -9 $$ 
-                fi
+        last_status=""
+        failures=0
+        attempts=0
+        sim_retries=$(cat /run/jeedomLTE.simretry 2>/dev/null || echo 0)
+        while true; do
+            status=$(modem_status)
+            if [ "$status" != "$last_status" ]; then
+                debug_log "Modem check: $status"
+                last_status=$status
+                failures=0
             fi
-            sleep 20
-            debug_log "End of loop."
+
+            case "$status" in
+                Modem/*)
+                    attempts=0
+                    if [ "$(cat /boot/jeedomLTE 2>/dev/null)" != "1" ]; then
+                        echo 1 > /boot/jeedomLTE
+                    fi
+                    sleep 20
+                    continue
+                    ;;
+                no-modem|sim-missing) ;;
+                *)
+                    # ModemManager is unavailable. Leave power and detection unchanged.
+                    sleep 20
+                    continue
+                    ;;
+            esac
+
+            # Confirm the same failure three times, including after a power cycle.
+            if (( ++failures < 3 )); then
+                sleep 2
+                continue
+            fi
+            failures=0
+            if [ "$status" = "sim-missing" ]; then
+                ((++sim_retries))
+                echo "$sim_retries" > /run/jeedomLTE.simretry
+                debug_log "Power cycle: sim-missing confirmed 3 times (SIM retry $sim_retries/2)."
+            elif (( attempts >= 5 )); then
+                debug_log "Modem still absent after 5 attempts, disabling jeedomLTE."
+                break
+            else
+                ((++attempts))
+                debug_log "Power cycle: no modem listed by mmcli -L in 3 checks (attempt $attempts/5)."
+            fi
+            restart_modem
+            if ! _modem_read_class_value; then
+                debug_log "Cannot restore modem power, disabling jeedomLTE."
+                break
+            fi
         done
+
+        # ExecStop switches the modem off when the service exits.
+        echo 2 > /boot/jeedomLTE
+        systemctl disable jeedomLTE.service
+        exit 0
         ;;
 esac
