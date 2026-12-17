@@ -100,7 +100,13 @@ Dans la partie WiFi du plugin, vous pouvez cocher la case "Hotspot", ce qui vous
 
 > Prioriser les connexions
 
-Dans l’onglet Général, classez les connexions par ordre de préférence puis sauvegardez. Le plugin applique le même ordre aux routes IPv4 et IPv6. Si l’accès prioritaire fournit uniquement une route IPv4, la box évite de passer par la 4G pour son trafic IPv6 courant. Cette protection reste active quand la supervision est désactivée. Si vous placez la 4G en tête, elle peut utiliser les deux protocoles.
+L’onglet **Général** affiche les métriques des routes par défaut au chargement de la page, y compris quand NetworkManager les attribue automatiquement. Pour chaque protocole, la valeur la plus basse est prioritaire. Un tiret indique qu’aucune route par défaut n’a été trouvée pour ce protocole.
+
+Le tableau trie d’abord les connexions selon le protocole disponible sur le plus grand nombre d’entre elles, avec une préférence pour IPv4 en cas d’égalité. L’autre protocole départage les connexions de même métrique. Les deux colonnes permettent de repérer des priorités différentes en IPv4 et en IPv6.
+
+Pour modifier les priorités, faites glisser les lignes dans l’ordre souhaité. La case **Appliquer cet ordre à IPv4 et IPv6** se coche automatiquement. Vous pouvez aussi la cocher pour appliquer l’ordre affiché aux deux protocoles. Enregistrez avec **Sauvegarder**. Cette opération réactive les connexions et peut interrompre brièvement un accès à distance. Si la case reste décochée, la sauvegarde de l’équipement conserve les réglages réseau.
+
+Si l’accès prioritaire fournit uniquement une route IPv4, la box évite de passer par la 4G pour son trafic IPv6 courant. Cette protection reste active quand la supervision est désactivée. Si vous placez la 4G en tête, elle peut utiliser les deux protocoles.
 
 La supervision Internet de l’onglet **Avancé** teste les accès Ethernet et Wi-Fi par ping en IPv4 et, si nécessaire, en IPv6. Une réponse dans une seule famille suffit. En cas d’échec, la priorité de l’accès est abaissée temporairement. La 4G est testée uniquement si aucun accès principal ne répond. Sans supervision, la box se fie aux routes disponibles et ne détecte pas une panne Internet derrière un routeur encore connecté.
 
