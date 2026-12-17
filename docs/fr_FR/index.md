@@ -100,7 +100,9 @@ Dans la partie WiFi du plugin, vous pouvez cocher la case "Hotspot", ce qui vous
 
 > Prioriser les connexions
 
-Dans l’onglet Général, classez les connexions par ordre de préférence puis sauvegardez. Le plugin applique le même ordre aux routes IPv4 et IPv6. Chaque famille utilise sa première route disponible. La supervision Internet facultative de l’onglet Avancé utilise des tests IPv4. Elle ne permet pas de vérifier une connexion uniquement IPv6.
+Dans l’onglet Général, classez les connexions par ordre de préférence puis sauvegardez. Le plugin applique le même ordre aux routes IPv4 et IPv6. Si l’accès prioritaire fournit uniquement une route IPv4, la box évite de passer par la 4G pour son trafic IPv6 courant. Cette protection reste active quand la supervision est désactivée. Si vous placez la 4G en tête, elle peut utiliser les deux protocoles.
+
+La supervision Internet de l’onglet **Avancé** teste les accès Ethernet et Wi-Fi par ping en IPv4 et, si nécessaire, en IPv6. Une réponse dans une seule famille suffit. En cas d’échec, la priorité de l’accès est abaissée temporairement. La 4G est testée uniquement si aucun accès principal ne répond. Sans supervision, la box se fie aux routes disponibles et ne détecte pas une panne Internet derrière un routeur encore connecté.
 
 > Le plugin luna vous permet de vous connecter depuis votre luna à un réseau Wifi (avec ou sans mot de passe).
 
@@ -108,11 +110,9 @@ Pour ce faire, aller dans le plugin luna, puis sélectionner l’équipement Lun
 
 > 4G (uniquement compatible avec les boxs Jeedom Luna 4G)
 
-Dans l’onglet **LTE**, lancez au besoin **Détecter le module LTE**, puis renseignez le code PIN si la carte SIM est verrouillée. Activez les données cellulaires et choisissez le **Protocole IP** adapté au forfait.
+Dans l’onglet **LTE**, lancez au besoin **Détecter le module LTE**, puis renseignez le code PIN si la carte SIM est verrouillée. Activez les données cellulaires. La Luna demande automatiquement IPv4 et IPv6. Elle peut se connecter si l’opérateur ne fournit que l’une des deux.
 
-- **IPv4** conserve le comportement des installations existantes.
-- **IPv4 / IPv6** accepte une connexion avec une seule des deux familles disponibles.
-- **IPv6** demande uniquement une adresse IPv6.
+La mise à jour applique ce réglage au profil JeedomLTE existant pour sa prochaine connexion. Pour l’appliquer immédiatement, sauvegardez la configuration LTE. Cette action relance la connexion mobile.
 
 Renseignez l’APN et les identifiants fournis par l’opérateur. Si l’abonnement fournit un APN par défaut, vous pouvez laisser le champ **APN** vide. Cliquez sur **Sauvegarder la configuration LTE**.
 

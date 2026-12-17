@@ -139,6 +139,12 @@ case "$1" in
                     if [ "$(cat /boot/jeedomLTE 2>/dev/null)" != "1" ]; then
                         echo 1 > /boot/jeedomLTE
                     fi
+                    # Une annonce IPv6 peut arriver après l'événement "up".
+                    # Vérifier les routes sans sonde, même si failover est arrêté.
+                    if [ -x /etc/NetworkManager/dispatcher.d/90-luna-lte ] &&
+                       { [ -f /run/luna-lte.metric ] || ip -6 route show default | grep -Eq ' dev (ppp|ww)'; }; then
+                        timeout 10 /usr/local/bin/failover.sh routes
+                    fi
                     sleep 20
                     continue
                     ;;

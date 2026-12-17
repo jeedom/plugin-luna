@@ -1,9 +1,12 @@
 [Unit]
 Description=Failover Internet Connection (Ethernet -> Wi-Fi -> LTE)
-After=network.target
+After=NetworkManager.service ModemManager.service
+Wants=NetworkManager.service
 
 [Service]
 ExecStart=/usr/local/bin/failover.sh
+ExecStopPost=/usr/local/bin/failover.sh stop
+RestartSec=10
 Restart=always
 User=root
 Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

@@ -12,7 +12,8 @@
 - La liste des connexions indique l'interface utilisée par NetworkManager, y compris pour la 4G.
 - Le modem LTE démarre de nouveau avec la box après une mise à jour du plugin ou un démarrage manuel. Les Luna détectées sans modem conservent le service désactivé.
 - Le service `jeedomLTE` vérifie trois fois l’absence du modem ou de la SIM avant de couper l’alimentation. Une erreur de communication avec ModemManager ne déclenche plus de redémarrage. Le journal indique l’heure et le motif de chaque tentative.
-- L’onglet LTE permet de choisir entre IPv4 (par défaut), IPv4 / IPv6 et IPv6. L’APN peut rester vide pour utiliser celui de l’abonnement. La coche reconnaît aussi les adresses IPv6 globales.
+- La 4G négocie automatiquement IPv4 et IPv6. Une seule des deux familles suffit pour se connecter. L’APN peut rester vide pour utiliser celui de l’abonnement. La coche reconnaît aussi les adresses IPv6 globales.
+- La supervision teste les deux familles IP sur les deux images de la Luna. Un accès prioritaire limité à IPv4 évite désormais de consommer le forfait 4G pour le trafic IPv6 courant, même sans supervision.
 - L’ordre des connexions sauvegardé dans l’onglet Général s’applique aux routes IPv4 et IPv6.
 
 # 16/12/2026
