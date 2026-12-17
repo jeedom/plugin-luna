@@ -6,6 +6,11 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 17/12/2026
+
+- La liste des connexions indique l'interface utilisée par NetworkManager, y compris pour la 4G.
+- Le modem LTE démarre de nouveau avec la box après une mise à jour du plugin ou un démarrage manuel. Les Luna détectées sans modem conservent le service désactivé.
+
 # 16/12/2026
 
 - Retrait de la gestion des correctifs automatiques Debian du plugin. Le réglage et les alertes passent dans le Core Jeedom, onglet OS/DB.

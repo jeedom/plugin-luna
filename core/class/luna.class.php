@@ -98,16 +98,10 @@ class luna extends eqLogic {
   public static function installNative($_type) {
     log::add(__CLASS__, 'info', __('Image Debian 13 détectée : configuration système gérée par l\'image', __FILE__));
     // Only the LTE watchdog comes from the plugin, as on the factory system.
-    // Refresh the files on each update; enable only once, since the watchdog
-    // disables itself on a Luna without modem.
-    $firstInstall = !file_exists('/etc/systemd/system/jeedomLTE.service');
     exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../data/patchs/root/usr/bin/jeedomLTE') . ' /usr/bin/jeedomLTE');
     exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../data/patchs/lte/jeedomLTE.service') . ' /etc/systemd/system/jeedomLTE.service');
     exec('sudo systemctl daemon-reload');
-    if ($firstInstall) {
-      exec('sudo systemctl enable jeedomLTE.service');
-    }
-    exec('sudo systemctl start --no-block jeedomLTE.service');
+    self::startJeedomLTE(true);
     // NetworkManager handles link loss; this failover only demotes a link without Internet.
     exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../resources/failover-native.sh') . ' /usr/local/bin/failover.sh');
     exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../resources/failover-native.service') . ' /etc/systemd/system/failover.service');
@@ -649,22 +643,17 @@ class luna extends eqLogic {
   public static function listConnections($interface = 1) {
     $interface = $interface - 1;
     log::add(__CLASS__, 'debug', 'Wifi enabled : ' . 'sudo nmcli -f SSID,SIGNAL,SECURITY,CHAN -t -m tabular dev wifi list ifname wlan' . $interface);
-    $return = [];
-    $scanresult = shell_exec('sudo nmcli -f UUID,NAME,TYPE,ACTIVE -t -m tabular con');
-    $results = explode("\n", $scanresult);
+    $scanresult = shell_exec('sudo nmcli -f UUID,NAME,TYPE,ACTIVE,DEVICE -t -m tabular con');
+    $results = explode("\n", (string) $scanresult);
     $return = array();
     foreach ($results as $result) {
-      $result = str_replace('\:', '$%$%', $result);
-      $result = preg_replace("#(\r\n|\n\r|\n|\r)#", "", $result);
-      $conDetail = explode(':', $result);
-      $conUUID = $conDetail[0];
-      $conName = $conDetail[1];
-      $conType = $conDetail[2];
-      $conActive = $conDetail[3];
-      $conDevice = $conDetail[4];
-      if ($conDevice == "") {
-        $conDevice = shell_exec('sudo nmcli -f connection.interface-name -t -m tabular con show ' . $conUUID);
-        $conDevice = preg_replace("#(\r\n|\n\r|\n|\r)#", "", $conDevice);
+      $conDetail = explode(':', str_replace('\:', "\0", rtrim($result, "\r")));
+      if (count($conDetail) !== 5) {
+        continue;
+      }
+      list($conUUID, $conName, $conType, $conActive, $conDevice) = str_replace("\0", ':', $conDetail);
+      if ($conDevice === '') {
+        $conDevice = trim((string) shell_exec('sudo nmcli -g connection.interface-name con show ' . escapeshellarg($conUUID)));
       }
 
       $return[] = array('UUID' => $conUUID, 'name' => $conName, 'type' => $conType, 'active' => $conActive, 'device' => $conDevice);
@@ -1115,7 +1104,7 @@ class luna extends eqLogic {
   public static function scanLTEModule() {
     if (self::isNativeImage()) {
       // USB bus numbers differ on Debian 13: ask ModemManager, fed by jeedomLTE.
-      exec('sudo systemctl start --no-block jeedomLTE.service');
+      self::startJeedomLTE(true);
       if (strpos((string) shell_exec('sudo mmcli -L'), 'ModemManager') !== false) {
         message::add(__CLASS__, __('Puce LTE détecté.', __FILE__));
         config::save('4G', 'OK', 'luna');
@@ -1187,7 +1176,6 @@ class luna extends eqLogic {
     config::remove('isLte', 'luna');
     config::remove('4G', 'luna');
     shell_exec('sudo rm -f /boot/jeedomLTE');
-    shell_exec('sudo systemctl enable jeedomLTE.service');
     luna::startJeedomLTE();
     return true;
   }
@@ -1379,8 +1367,11 @@ class luna extends eqLogic {
     return false;
   }
 
-  public static function startJeedomLTE() {
-    shell_exec('sudo systemctl start jeedomLTE.service');
+  public static function startJeedomLTE($_automatic = false) {
+    // Seule une détection négative doit empêcher le démarrage automatique.
+    if (!$_automatic || trim((string) shell_exec('sudo cat /boot/jeedomLTE 2>/dev/null')) !== '2') {
+      shell_exec('sudo systemctl enable --now' . ($_automatic ? ' --no-block' : '') . ' jeedomLTE.service');
+    }
     return exec('sudo systemctl is-active jeedomLTE.service');
   }
 
@@ -1550,8 +1541,7 @@ class luna extends eqLogic {
     shell_exec('sudo cp ' . __DIR__ . '/../../resources/failover.service /etc/systemd/system/failover.service');
     shell_exec('sudo chmod +x /usr/local/bin/failover.sh');
     shell_exec('sudo systemctl daemon-reload');
-    shell_exec('sudo systemctl enable jeedomLTE.service');
-    shell_exec('sudo systemctl start jeedomLTE.service');
+    self::startJeedomLTE();
     plugin::byId('luna')->callInstallFunction('install');
   }
 
