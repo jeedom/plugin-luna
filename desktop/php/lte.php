@@ -195,11 +195,9 @@ $modem       = luna::recuperationConfigModem();
 						<?php
 						} else {
 						?>
-							<div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> {{Aucun modem n'est configuré}}</div>
-							<div class="col-md-6 col-sm-6">
-								<label>{{Démarrer le Modem}}</label>
-								<a class="btn btn-success btn-xs" id="bt_startJeedomLTE"><i class="fas fa-play"></i></a>
-							</div>
+							<div id="lteModemStatus" class="alert alert-info" role="status">{{Vérification de l’état du modem…}}</div>
+							<button type="button" class="btn btn-success hidden" id="bt_startJeedomLTE"><i class="fas fa-play"></i> {{Démarrer le modem}}</button>
+							<button type="button" class="btn btn-default hidden" id="bt_checkJeedomLTE"><i class="fas fa-sync"></i> {{Vérifier à nouveau}}</button>
 						<?php
 						}
 						?>

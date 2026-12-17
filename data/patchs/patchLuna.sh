@@ -10,6 +10,12 @@ while [ "$1" != "" ]; do
     shift
 done
 
+# Le plugin installe jeedomLTE séparément pour préserver le script en cours d'exécution.
+(
+    cd "$(dirname "$0")/root" || exit 1
+    find . -type f ! -path ./usr/bin/jeedomLTE -exec cp --parents -t / {} +
+) || exit 1
+
 if [ $INSTALL_FLAG -eq 1 ]; then
     #RC LOCAL
     php /var/www/html/core/php/jeecli.php message add "luna" "correction dmesg"
@@ -60,14 +66,6 @@ fi
 if [ $UPDATE_FLAG -eq 1 ]; then
     echo "UPDATE"
 fi
-
-# Les fichiers du service sont mis a jour a chaque passage, meme apres une detection.
-sudo cp /var/www/html/plugins/luna/data/patchs/root/usr/bin/jeedomLTE /usr/bin/jeedomLTE
-sudo chmod +x /usr/bin/jeedomLTE
-
-sudo cp /var/www/html/plugins/luna/data/patchs/lte/jeedomLTE.service /etc/systemd/system/jeedomLTE.service
-sudo chmod 644 /etc/systemd/system/jeedomLTE.service
-sudo systemctl daemon-reload
 
 if [ -f /etc/NetworkManager/system-connections/JeedomLTE.nmconnection ]; then
     sudo nmcli connection modify JeedomLTE connection.multi-connect 3

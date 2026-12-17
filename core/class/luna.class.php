@@ -97,10 +97,7 @@ class luna extends eqLogic {
 
   public static function installNative($_type) {
     log::add(__CLASS__, 'info', __('Image Debian 13 détectée : configuration système gérée par l\'image', __FILE__));
-    // Only the LTE watchdog comes from the plugin, as on the factory system.
-    exec('sudo install -m 0755 ' . escapeshellarg(__DIR__ . '/../../data/patchs/root/usr/bin/jeedomLTE') . ' /usr/bin/jeedomLTE');
-    exec('sudo install -m 0644 ' . escapeshellarg(__DIR__ . '/../../data/patchs/lte/jeedomLTE.service') . ' /etc/systemd/system/jeedomLTE.service');
-    exec('sudo systemctl daemon-reload');
+    self::installJeedomLTE();
     self::startJeedomLTE(true);
     self::installFailover();
     luna::installLora();
@@ -812,12 +809,13 @@ class luna extends eqLogic {
       // These patches target the factory Debian 11 system.
       return;
     }
-    if (!is_null($_type))
-      $arg = '--' . $_type;
-
     message::add(__CLASS__, __('Patch Luna', __FILE__));
-    exec('sudo cp -r ' . __DIR__ . '/../../data/patchs/root/* /');
-    exec('sudo ' . __DIR__ . '/../../data/patchs/patchLuna.sh ' . $arg);
+    $arg = $_type === null ? '' : ' ' . escapeshellarg('--' . $_type);
+    exec('sudo sh ' . escapeshellarg(__DIR__ . '/../../data/patchs/patchLuna.sh') . $arg, $output, $status);
+    if ($status !== 0) {
+      throw new Exception(__('Impossible d’appliquer les correctifs système Luna.', __FILE__));
+    }
+    self::installJeedomLTE();
     self::installFailover();
     message::add(__CLASS__, __('Patch Luna Fini', __FILE__));
   }
@@ -1098,6 +1096,29 @@ class luna extends eqLogic {
 
   /* ----- DEBUT 4G ----- */
 
+  private static function installJeedomLTE() {
+    $dir = __DIR__ . '/../../data/patchs/';
+    $files = array(
+      'root/usr/bin/jeedomLTE' => array('0755', '/usr/bin/jeedomLTE'),
+      'lte/jeedomLTE.service' => array('0644', '/etc/systemd/system/jeedomLTE.service')
+    );
+    // install -C laisse les fichiers identiques en place. -v ne liste que les copies.
+    $changes = array();
+    foreach ($files as $file => list($mode, $target)) {
+      exec('sudo install -Cv -m ' . $mode . ' ' . escapeshellarg($dir . $file) . ' ' . escapeshellarg($target), $changes, $status);
+      if ($status !== 0) {
+        throw new Exception(__('Impossible d’installer le service LTE.', __FILE__));
+      }
+    }
+    // ExecStop coupe physiquement le modem. Ne redémarrer que si nécessaire.
+    if ($changes) {
+      exec('sudo systemctl daemon-reload && sudo systemctl try-restart jeedomLTE.service', $output, $status);
+      if ($status !== 0) {
+        throw new Exception(__('Impossible de mettre à jour le service LTE.', __FILE__));
+      }
+    }
+  }
+
   public static function scanLTEModule() {
     if (self::isNativeImage()) {
       // USB bus numbers differ on Debian 13: ask ModemManager, fed by jeedomLTE.
@@ -1286,32 +1307,36 @@ class luna extends eqLogic {
   public static function recuperationConfigModem() {
     $getModemList = exec('sudo mmcli -L -J');
     $modemList = json_decode($getModemList, true);
-    if (isset($modemList['modem-list']) && count($modemList['modem-list']) > 0) {
-      $modemPath    = $modemList['modem-list'][0];
-      $modemNumber = substr($modemPath, strrpos($modemPath, '/') + 1);
+    if (preg_match('~/Modem/([0-9]+)$~', $modemList['modem-list'][0] ?? '', $matches)) {
+      $modemNumber = $matches[1];
       $modem       = exec("sudo mmcli --modem=$modemNumber -J");
-      $modem       = json_decode($modem, true);
+      $modem       = json_decode($modem, true)['modem'] ?? null;
+      // Le modem peut être en cours d’initialisation ou disparaître entre les deux lectures.
+      if (!isset($modem['generic']['state']) || $modem['generic']['state'] === 'initializing') {
+        return false;
+      }
 
-      $modem = $modem['modem'];
-
-      $imei                   = $modem['3gpp']['imei'];
-      $operatorName           = $modem['3gpp']['operator-name'];
-      $signalPercent          = $modem['generic']['signal-quality']['value'];
+      $imei                   = $modem['3gpp']['imei'] ?? '--';
+      $operatorName           = $modem['3gpp']['operator-name'] ?? '--';
+      $signalPercent          = $modem['generic']['signal-quality']['value'] ?? '--';
       $state                  = $modem['generic']['state'];
-      $stateFailedReason      = $modem['generic']['state-failed-reason'];
+      $stateFailedReason      = $modem['generic']['state-failed-reason'] ?? '--';
 
-      $unlockRequired         = $modem['generic']['unlock-required'];
+      $unlockRequired         = $modem['generic']['unlock-required'] ?? '--';
       // sim-pin2 only guards fixed dialing numbers and blocks nothing.
       $unlockRequiredLabel    = in_array($unlockRequired, array('sim-pin', 'sim-puk'), true) ? $unlockRequired : '--';
-      $unlockRetries          = $modem['generic']['unlock-retries'];
+      $unlockRetries          = $modem['generic']['unlock-retries'] ?? array();
 
       $simID = false;
-      log::add(__CLASS__, 'debug', 'simID string > ' . $modem['generic']['sim']);
-      if ($modem['generic']['state-failed-reason'] == 'sim-missing') {
+      $simPath = $modem['generic']['sim'] ?? '';
+      log::add(__CLASS__, 'debug', 'simID string > ' . $simPath);
+      if ($stateFailedReason == 'sim-missing') {
         $stateFailedReasonLabel = '{{SIM absente}}';
       } else {
-        $stateFailedReasonLabel = $modem['generic']['state-failed-reason'];
-        $simID = substr($modem['generic']['sim'], strrpos($modem['generic']['sim'], '/') + 1);
+        $stateFailedReasonLabel = $stateFailedReason;
+        if (preg_match('~/SIM/([0-9]+)$~', $simPath, $matches)) {
+          $simID = $matches[1];
+        }
       }
       log::add(__CLASS__, 'debug', 'simID string > ' . $simID);
 
@@ -1346,7 +1371,7 @@ class luna extends eqLogic {
       $eqLogic->save(true);
     }
     $modem = self::recuperationConfigModem();
-    if ($modem['simID']) {
+    if ($modem && $modem['simID']) {
       $unlockCmd = 'sudo mmcli -i ' . $modem['simID'] . ' --pin=' . $_pin;
       log::add(__CLASS__, 'debug', 'UNLOCK SIM CMD > ' . $unlockCmd);
       return shell_exec($unlockCmd);
@@ -1354,17 +1379,21 @@ class luna extends eqLogic {
     return false;
   }
 
+  public static function jeedomLTEState() {
+    return exec('sudo systemctl is-active jeedomLTE.service');
+  }
+
   public static function startJeedomLTE($_automatic = false) {
     // Seule une détection négative doit empêcher le démarrage automatique.
     if (!$_automatic || trim((string) shell_exec('sudo cat /boot/jeedomLTE 2>/dev/null')) !== '2') {
       shell_exec('sudo systemctl enable --now' . ($_automatic ? ' --no-block' : '') . ' jeedomLTE.service');
     }
-    return exec('sudo systemctl is-active jeedomLTE.service');
+    return self::jeedomLTEState();
   }
 
   public static function stopJeedomLTE() {
     shell_exec('sudo systemctl stop jeedomLTE.service');
-    return exec('sudo systemctl is-active jeedomLTE.service');
+    return self::jeedomLTEState();
   }
 
   public static function waitLuna($_method, $_params = null) {

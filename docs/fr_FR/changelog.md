@@ -15,6 +15,7 @@
 - La 4G négocie automatiquement IPv4 et IPv6. Une seule des deux familles suffit pour se connecter. L’APN peut rester vide pour utiliser celui de l’abonnement. La coche reconnaît aussi les adresses IPv6 globales.
 - La supervision teste les deux familles IP sur les deux images de la Luna. Un accès prioritaire limité à IPv4 évite désormais de consommer le forfait 4G pour le trafic IPv6 courant, même sans supervision.
 - L’ordre des connexions sauvegardé dans l’onglet Général s’applique aux routes IPv4 et IPv6.
+- Les mises à jour du plugin préservent la connexion 4G si les fichiers du service LTE sont inchangés. L’onglet LTE suit automatiquement l’initialisation du modem.
 
 # 16/12/2026
 
