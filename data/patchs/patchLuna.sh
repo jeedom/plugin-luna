@@ -69,14 +69,6 @@ sudo cp /var/www/html/plugins/luna/data/patchs/lte/jeedomLTE.service /etc/system
 sudo chmod 644 /etc/systemd/system/jeedomLTE.service
 sudo systemctl daemon-reload
 
-# Le service se desactive lui-meme quand il ecrit "2" (pas de modem) dans /boot/jeedomLTE :
-# on ne le reactive que si aucune detection n'a encore conclu. Pour relancer une
-# detection, utiliser le bouton "Detecter le module LTE" de l'onglet LTE.
-if [ ! -f /boot/jeedomLTE ]; then
-    sudo systemctl enable jeedomLTE.service
-    sudo systemctl start jeedomLTE.service
-fi
-
 if [ -f /etc/NetworkManager/system-connections/JeedomLTE.nmconnection ]; then
     sudo nmcli connection modify JeedomLTE connection.multi-connect 3
     sudo nmcli connection modify JeedomLTE connection.autoconnect-retries 0

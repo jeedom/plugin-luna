@@ -81,7 +81,7 @@ function luna_install() {
 	luna::switchHost();
 	luna::installLora();
 	luna::onBattery();
-	luna::startJeedomLTE();
+	luna::startJeedomLTE(true);
 	luna::checkLunaLte();
 	luna::gestionKernelPanic();
 }
@@ -140,7 +140,7 @@ function luna_update() {
 	luna::switchHost();
 	luna::installLora();
 	luna::onBattery();
-	luna::startJeedomLTE();
+	luna::startJeedomLTE(true);
 	luna::checkLunaLte();
 	luna::applyFsreset();
 	luna::gestionKernelPanic();
