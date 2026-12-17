@@ -10,6 +10,7 @@
 
 - La liste des connexions indique l'interface utilisée par NetworkManager, y compris pour la 4G.
 - Le modem LTE démarre de nouveau avec la box après une mise à jour du plugin ou un démarrage manuel. Les Luna détectées sans modem conservent le service désactivé.
+- Le service `jeedomLTE` vérifie trois fois l’absence du modem ou de la SIM avant de couper l’alimentation. Une erreur de communication avec ModemManager ne déclenche plus de redémarrage. Le journal indique l’heure et le motif de chaque tentative.
 
 # 16/12/2026
 
