@@ -17,6 +17,7 @@
 - L’ordre des connexions sauvegardé dans l’onglet Général s’applique aux routes IPv4 et IPv6.
 - Les mises à jour du plugin préservent la connexion 4G si les fichiers du service LTE sont inchangés. L’onglet LTE suit automatiquement l’initialisation du modem.
 - L’onglet Général affiche les métriques réelles des routes IPv4 et IPv6. La valeur automatique `-1` ne place plus la 4G en tête. Sauvegarder l’équipement sans changer l’ordre conserve les priorités réseau.
+- Le profil JeedomLTE autorise les routes par défaut IPv4 et IPv6 sans modifier les priorités réseau. La correction prend effet à la prochaine connexion 4G.
 
 # 16/12/2026
 
