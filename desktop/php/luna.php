@@ -124,48 +124,43 @@ sendVarToJS('isLte', $isLte);
 								<legend><i class='fa fa-cogs'></i>{{Priorité des connexions}}</legend>
 								<input type="text" id="priority" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="priority" style="display : none;" />
 
+								<?php $priorities = luna::connectionPriorities(); ?>
 								<div class="table-responsive">
 									<table id="table_connexions" class="table table-bordered table-condensed">
 										<thead>
 											<tr>
-												<th style="width:50px;"></th>
-												<th style="min-width:50px;width:70px;"> {{Priorité}}</th>
-												<th style="min-width:50px;width:70px;"> {{Type}}</th>
-												<th style="min-width:120px;width:250px;">{{Nom}}</th>
-												<th style="width:130px;">{{Metric}}</th>
-
+												<th></th>
+												<th>{{Ordre}}</th>
+												<th>{{Type}}</th>
+												<th>{{Nom}}</th>
+												<th>{{Métrique IPv4}}</th>
+												<th>{{Métrique IPv6}}</th>
 											</tr>
 										</thead>
 										<tbody>
-											<?php
-											$scanresult = shell_exec('sudo nmcli -t --escape no -f UUID,TYPE,NAME con show --active');
-											$return = array();
-											foreach (explode("\n", (string) $scanresult) as $result) {
-												// Le nom en dernière colonne peut lui-même contenir des deux-points.
-												$conDetail = explode(':', rtrim($result, "\r"), 3);
-												if (count($conDetail) !== 3 || in_array('', $conDetail, true)) {
-													continue;
-												}
-												list($conUUID, $conType, $conName) = $conDetail;
-												$conMetric = trim((string) shell_exec('sudo nmcli -g ipv4.route-metric con show uuid ' . escapeshellarg($conUUID)));
-												$return[] = array('UUID' => $conUUID, 'name' => $conName, 'type' => $conType, 'metric' => $conMetric);
-											}
-											log::add('luna', 'debug', json_encode($return));
-											usort($return, function ($a, $b) {
-												return $a['metric'] <=> $b['metric'];
-											});
-											// usort($return, fn($a, $b) => $a['metric'] <=> $b['metric']);
-											$displayIndex = 1;
-											foreach ($return as $index => $conn) {
-												if ($conn['name'] != 'tun0' && $conn['name'] != "") {
-													echo '<tr class="conn" id="' . $conn['UUID'] . '"><td class="arrowSortable"><i class="icon fas fa-arrows-alt-v"></i></td><td>' . ($displayIndex) . '</td><td>' . $conn['type'] . '</td><td>' . $conn['name'] . '</td><td>' . $conn['metric'] . '</td></tr>';
-													$displayIndex++;
-												}
-											}
-											?>
+											<?php foreach ($priorities['connections'] as $index => $conn) { ?>
+												<tr class="conn" id="<?php echo htmlspecialchars($conn['uuid']); ?>" data-order="<?php echo $index; ?>">
+													<td class="arrowSortable"><i class="icon fas fa-arrows-alt-v"></i></td>
+													<td><?php echo $index + 1; ?></td>
+													<td><?php echo htmlspecialchars($conn['type']); ?></td>
+													<td><?php echo htmlspecialchars($conn['name']); ?></td>
+													<td><?php echo $conn['ipv4'] ?? '—'; ?></td>
+													<td><?php echo $conn['ipv6'] ?? '—'; ?></td>
+												</tr>
+											<?php } ?>
 										</tbody>
 									</table>
 								</div>
+								<p class="help-block">
+									<?php echo $priorities['sort'] === 'ipv6' ? '{{Tri initial par IPv6, puis IPv4.}}' : '{{Tri initial par IPv4, puis IPv6.}}'; ?>
+									{{Pour chaque protocole, la métrique la plus basse est prioritaire. Un tiret indique qu’aucune route par défaut n’a été trouvée.}}
+								</p>
+								<?php if (count($priorities['connections']) > 1) { ?>
+									<label class="checkbox-inline">
+										<input type="checkbox" id="applyPriority" autocomplete="off" />
+										{{Appliquer cet ordre à IPv4 et IPv6 à la sauvegarde (reconnexion des interfaces)}}
+									</label>
+								<?php } ?>
 							</fieldset>
 						</form>
 						<div class="col-sm-4"></div>

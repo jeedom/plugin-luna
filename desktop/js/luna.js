@@ -246,21 +246,23 @@ function printMacLte() {
 //   printMacWifi2()
 // }, 5000)
 
-$("#table_connexions").sortable({
-  axis: "y",
-  cursor: "move",
-  items: ".conn",
-  placeholder: "ui-state-highlight",
-  tolerance: "intersect",
+$('#table_connexions tbody').sortable({
+  axis: 'y',
+  cursor: 'move',
+  items: '.conn',
+  placeholder: 'ui-state-highlight',
+  tolerance: 'intersect',
   forcePlaceholderSize: true,
-  stop: function(event, ui) {
-    $('#table_connexions .conn').each(function(index) {
-      $(this).find("td").eq(1).text(index + 1);
-    });
+  update: function() {
+    let changed = false
+    $(this).children('.conn').each(function(index) {
+      this.cells[1].textContent = index + 1
+      if (Number(this.dataset.order) !== index) changed = true
+    })
+    $('#applyPriority').prop('checked', changed)
   }
-});
+})
 
-// $("#table_connexions").sortable({ axis: "y", cursor: "move", items: ".conn", placeholder: "ui-state-highlight", tolerance: "intersect", forcePlaceholderSize: true })
 $("#table_cmd").sortable({ axis: "y", cursor: "move", items: ".cmd", placeholder: "ui-state-highlight", tolerance: "intersect", forcePlaceholderSize: true })
 
 /* Fonction permettant l'affichage des commandes dans l'équipement */
@@ -367,45 +369,6 @@ function ajax_start_percentage() {
 }
 
 
-// $('#saveLuna').off('click').on('click', function() {
-//   $.showLoading();
-//   $("#priority").val($("#table_connexions").sortable('toArray'));
-//   $.ajax({
-//     type: "POST",
-//     url: "plugins/luna/core/ajax/luna.ajax.php",
-//     data: {
-//       action: "savePriority",
-//       priority: $("#table_connexions").sortable('toArray')
-//     },
-//     dataType: 'json',
-//     async: true,
-//     global: false,
-//     error: function(request, status, error) {
-//       handleAjaxError(request, status, error)
-//     },
-//     success: function(data) {
-//       if (data.state != 'ok') {
-//         $('#div_alert').showAlert({ message: data.result, level: 'danger' })
-//         return
-//       }else{
-//         //$.hideLoading();
-//         location.reload();
-//       }
-//     }
-//   })
-//   jeedom.eqLogic.save({
-//     type: 'luna',
-//     eqLogics: $("#lunaPanel").getValues('.eqLogicAttr'),
-//     error: function(error) {
-//       $('#div_alert').showAlert({message: error.message, level: 'danger'});
-//     },
-//     success: function() {
-
-//     }
-//   });
-// });
-
-
 document.getElementById('bt_cleanWifi')?.addEventListener('click', function() {
   bootbox.confirm('{{Êtes-vous sûr de vouloir supprimer le profil Wifi ?}}', function(result) {
     if (result) {
@@ -472,62 +435,41 @@ document.getElementById('bt_reloadConfig')?.addEventListener('click', function()
 })
 
 $('#saveLuna').off('click').on('click', function() {
-    if (window.intervalAlertId) {
-      clearInterval(window.intervalAlertId);
-  }
-  window.intervalAlertId = setInterval(function() {
-      $('#div_alert').showAlert({ message: 'Modifications en cours, veuillez patientez .....', level: 'success' });
-  }, 6000);
-  var intervalId = setInterval(function() {
-    $.showLoading();
-}, 1000);
-  $("#priority").val($("#table_connexions").sortable('toArray'));
-
-  var savePriorityPromise = new Promise(function(resolve, reject) {
-    $.ajax({
-      type: "POST",
-      url: "plugins/luna/core/ajax/luna.ajax.php",
-      data: {
-        action: "savePriority",
-        priority: $("#table_connexions").sortable('toArray')
-      },
-      dataType: 'json',
-      async: true,
-      global: false,
-      error: function(request, status, error) {
-        handleAjaxError(request, status, error);
-        reject(error);
-      },
-      success: function(data) {
-        if (data.state != 'ok') {
-          $('#div_alert').showAlert({ message: data.result, level: 'danger' });
-          reject(data.result);
-        } else {
-          resolve();
-        }
-      }
-    });
-  });
-
-  savePriorityPromise.then(function() {
-    clearInterval(intervalId);
-    clearInterval(intervalAlertId);
-    $('#div_alert').showAlert({ message: 'Rechargement de la page en cours.....', level: 'success' });
+  function saveEquipment() {
     jeedom.eqLogic.save({
       type: 'luna',
-      eqLogics: $("#lunaPanel").getValues('.eqLogicAttr'),
+      eqLogics: $('#lunaPanel').getValues('.eqLogicAttr'),
       error: function(error) {
-        $('#div_alert').showAlert({message: error.message, level: 'danger'});
+        $('#div_alert').showAlert({ message: error.message, level: 'danger' })
       },
       success: function() {
-  
+        location.reload()
       }
-    });
-    location.reload();
-  }).catch(function(error) {
-    clearInterval(intervalId);
-    clearInterval(intervalAlertId);
-    console.error("Erreur lors de la sauvegarde de la priorité", error);
-  });
+    })
+  }
 
-});
+  // Une sauvegarde de l'équipement ne doit pas figer une bascule temporaire
+  // ou remplacer les métriques automatiques par des valeurs fixes.
+  if (!$('#applyPriority').is(':checked')) {
+    saveEquipment()
+    return
+  }
+
+  const priority = $('#table_connexions tbody').sortable('toArray')
+  $.ajax({
+    type: 'POST',
+    url: 'plugins/luna/core/ajax/luna.ajax.php',
+    data: { action: 'savePriority', priority },
+    dataType: 'json',
+    error: handleAjaxError,
+    success: function(data) {
+      if (data.state !== 'ok') {
+        $('#div_alert').showAlert({ message: data.result, level: 'danger' })
+        return
+      }
+      $('#priority').val(priority.join(','))
+      $('#applyPriority').prop('checked', false)
+      saveEquipment()
+    }
+  })
+})

@@ -16,6 +16,7 @@
 - La supervision teste les deux familles IP sur les deux images de la Luna. Un accès prioritaire limité à IPv4 évite désormais de consommer le forfait 4G pour le trafic IPv6 courant, même sans supervision.
 - L’ordre des connexions sauvegardé dans l’onglet Général s’applique aux routes IPv4 et IPv6.
 - Les mises à jour du plugin préservent la connexion 4G si les fichiers du service LTE sont inchangés. L’onglet LTE suit automatiquement l’initialisation du modem.
+- L’onglet Général affiche les métriques réelles des routes IPv4 et IPv6. La valeur automatique `-1` ne place plus la 4G en tête. Sauvegarder l’équipement sans changer l’ordre conserve les priorités réseau.
 
 # 16/12/2026
 

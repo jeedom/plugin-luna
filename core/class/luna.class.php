@@ -561,6 +561,62 @@ class luna extends eqLogic {
     return $return;
   }
 
+  // La valeur -1 du profil signifie « automatique ». Lire les routes réellement installées,
+  // y compris une route IPv6 annoncée par le modem ou une pénalité temporaire de bascule.
+  private static function defaultRouteMetrics($family) {
+    $routes = json_decode((string) shell_exec('ip -j -' . $family . ' route show default'), true);
+    $metrics = array();
+    foreach ($routes ?? array() as $route) {
+      if (($route['dst'] ?? '') !== 'default' || empty($route['dev']) || ($route['type'] ?? 'unicast') !== 'unicast') {
+        continue;
+      }
+      if (in_array('linkdown', $route['flags'] ?? array(), true)) {
+        continue;
+      }
+      $dev = $route['dev'];
+      // ip omet le champ metric pour une route de métrique zéro.
+      $metrics[$dev] = min($metrics[$dev] ?? PHP_INT_MAX, (int) ($route['metric'] ?? 0));
+    }
+    return $metrics;
+  }
+
+  public static function connectionPriorities() {
+    $ipv4 = self::defaultRouteMetrics(4);
+    $ipv6 = self::defaultRouteMetrics(6);
+    $active = shell_exec('sudo nmcli -t --escape no -f UUID,TYPE,NAME con show --active');
+    $connections = array();
+    foreach (explode("\n", (string) $active) as $line) {
+      // Le nom en dernière colonne peut lui-même contenir des deux-points.
+      $fields = explode(':', rtrim($line, "\r"), 3);
+      if (count($fields) !== 3 || in_array('', $fields, true)) {
+        continue;
+      }
+      list($uuid, $type, $name) = $fields;
+      if ($name === 'tun0' || $type === 'loopback') {
+        continue;
+      }
+      // En 4G, DEVICE peut être le port de contrôle ttyUSB ou cdc-wdm.
+      $iface = trim((string) shell_exec('sudo nmcli -g GENERAL.IP-IFACE con show uuid ' . escapeshellarg($uuid)));
+      $connections[] = array(
+        'uuid' => $uuid, 'type' => $type, 'name' => $name,
+        'ipv4' => $ipv4[$iface] ?? null, 'ipv6' => $ipv6[$iface] ?? null
+      );
+    }
+
+    // Comparer les métriques d'une même famille. Privilégier celle qui couvre le
+    // plus de connexions, puis départager les ex æquo avec l'autre famille.
+    $count4 = count(array_filter(array_column($connections, 'ipv4'), 'is_int'));
+    $count6 = count(array_filter(array_column($connections, 'ipv6'), 'is_int'));
+    $first = $count6 > $count4 ? 'ipv6' : 'ipv4';
+    $second = $first === 'ipv4' ? 'ipv6' : 'ipv4';
+    usort($connections, function ($a, $b) use ($first, $second) {
+      return ($a[$first] ?? PHP_INT_MAX) <=> ($b[$first] ?? PHP_INT_MAX)
+        ?: ($a[$second] ?? PHP_INT_MAX) <=> ($b[$second] ?? PHP_INT_MAX)
+        ?: strcmp($a['name'], $b['name']);
+    });
+    return array('connections' => $connections, 'sort' => $first);
+  }
+
   public static function savePriority($priorities) {
     log::add(__CLASS__, 'info', '┌──────────▶︎ :fg-success: Sauvegarde Priorités :/fg: ◀︎───────────' . json_encode($priorities));
     $prio = 1;
