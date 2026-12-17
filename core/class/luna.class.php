@@ -467,6 +467,9 @@ class luna extends eqLogic {
       return;
     }
     if ($wifiMode == "client") {
+      if (trim((string) $wifiSsid) === '') {
+        throw new Exception(__('Aucun réseau WiFi sélectionné', __FILE__));
+      }
       $escpadedWifiSsid = escapeshellarg($wifiSsid);
       $escpadedWifiSsid = $wifiSsid;
       log::add(__CLASS__, 'debug', 'save wifi >>bbbb' . $escpadedWifiSsid);

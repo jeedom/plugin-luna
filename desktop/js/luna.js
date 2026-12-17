@@ -77,6 +77,12 @@ function lunaLteAddress(interfaces) {
 }
 
 function printEqLogic(_eqLogic) {
+  if (typeof setWifiSsidOptions === 'function') {
+    // La liste des réseaux est vide au chargement : y remettre le réseau enregistré
+    var configuration = (_eqLogic && _eqLogic.configuration) || {}
+    setWifiSsidOptions(1, null, configuration.wifi1Ssid || '')
+    setWifiSsidOptions(2, null, configuration.wifi2Ssid || '')
+  }
   $('.macLteCoche').empty().append('<i class="icon_red fas fa-times"></i>')
   $('.ipLte').hide()
   $('#labelLTE').hide()
