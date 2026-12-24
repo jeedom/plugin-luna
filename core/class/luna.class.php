@@ -1664,7 +1664,19 @@ class luna extends eqLogic {
     return true;
   }
 
-  public static function applyLogRotate($type) {
+  /**
+   * Without type (plugin install and update), apply the saved profile again, or
+   * "light" when none was chosen, so that every box is protected.
+   */
+  public static function applyLogRotate($type = "") {
+    $eqLogic = eqLogic::byLogicalId('wifi', __CLASS__);
+    $automatic = ($type == "");
+    if ($automatic) {
+      $type = is_object($eqLogic) ? $eqLogic->getConfiguration('logRotate', 'light') : 'light';
+      if (!in_array($type, array('light', 'heavy'), true)) {
+        $type = 'light';
+      }
+    }
     // Validate before touching /etc/logrotate.conf: an unknown type used to leave
     // the template placeholders (var.periodrotate...) in place and break logrotate.
     switch ($type) {
@@ -1688,7 +1700,6 @@ class luna extends eqLogic {
         return false;
     }
 
-    $eqLogic = eqLogic::byLogicalId('wifi', __CLASS__);
     if (is_object($eqLogic)) {
       $eqLogic->setConfiguration('logRotate', $type);
       $eqLogic->save(true);
@@ -1716,7 +1727,9 @@ class luna extends eqLogic {
     }
 
     self::setLogRotateHourly();
-    shell_exec("sudo /usr/sbin/logrotate -f /etc/logrotate.conf > /dev/null 2>&1 &");
+    // Force the rotation only on user request: at each plugin update it would
+    // needlessly drop archives. Oversized logs are rotated in both cases.
+    shell_exec('sudo /usr/sbin/logrotate ' . ($automatic ? '' : '-f ') . '/etc/logrotate.conf > /dev/null 2>&1 &');
     return true;
   }
 

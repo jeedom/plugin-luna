@@ -8,7 +8,7 @@
 
 # 24/12/2026
 
-- Rotation des logs (onglet Avancé) : la rotation est désormais vérifiée toutes les heures. Elle ne l'était qu'une fois par jour, ce qui laissait le temps aux logs de remplir le disque. La durée et le nombre d'archives du profil s'appliquent aussi aux logs système. Le profil « Lourd » est limité à 1 Go par fichier. Cliquer de nouveau sur *Appliquer* pour en bénéficier sur une box déjà configurée.
+- Rotation des logs (onglet Avancé) : la rotation est désormais vérifiée toutes les heures. Elle ne l'était qu'une fois par jour, ce qui laissait le temps aux logs de remplir le disque. La durée et le nombre d'archives du profil s'appliquent aussi aux logs système. Le profil « Lourd » est limité à 1 Go par fichier. À l'installation et à chaque mise à jour du plugin, le profil choisi est réappliqué. Si aucun ne l'a été, le profil « Léger » est activé.
 
 # 17/12/2026
 
