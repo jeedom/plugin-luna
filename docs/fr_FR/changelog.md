@@ -9,6 +9,7 @@
 # 24/12/2026
 
 - WiFi : lorsque le pilote de la puce se bloque (erreurs `rtl8821c_power_on` en boucle dans les journaux, aucune connexion possible), il est rechargé automatiquement, sans redémarrer la box. Trois essais au maximum par 24 heures, puis un message invite à redémarrer. Si la box redémarre pendant un essai, les suivants sont suspendus tant qu'elle n'est pas restée allumée 24 heures. Un WiFi connecté ou un hotspot actif n'est jamais interrompu.
+- Rotation des logs (onglet Avancé) : la rotation est désormais vérifiée toutes les heures. Elle ne l'était qu'une fois par jour, ce qui laissait le temps aux logs de remplir le disque. La durée et le nombre d'archives du profil s'appliquent aussi aux logs système. Le profil « Lourd » est limité à 1 Go par fichier. À l'installation et à chaque mise à jour du plugin, le profil choisi est réappliqué. Si aucun ne l'a été, le profil « Léger » est activé.
 
 # 17/12/2026
 

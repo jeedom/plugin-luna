@@ -44,6 +44,7 @@ function luna_install() {
 		// The image already configures the system: no factory patch, no battery change.
 		luna_createEquipment(__('Installation du module Luna', __FILE__));
 		luna::installNative('install');
+		luna::applyLogRotate();
 		return;
 	}
 	exec('sudo chmod +x ' . __DIR__ . '/../resources/fix_debian_repo.sh');
@@ -83,6 +84,7 @@ function luna_install() {
 	luna::onBattery();
 	luna::startJeedomLTE(true);
 	luna::checkLunaLte();
+	luna::applyLogRotate();
 	luna::gestionKernelPanic();
 }
 
@@ -93,6 +95,7 @@ function luna_update() {
 	if (luna::isNativeImage()) {
 		luna_createEquipment(__('Mise à jour du module Luna', __FILE__));
 		luna::installNative('update');
+		luna::applyLogRotate();
 		return;
 	}
 	exec('sudo chmod +x ' . __DIR__ . '/../resources/fix_debian_repo.sh');
@@ -142,5 +145,6 @@ function luna_update() {
 	luna::startJeedomLTE(true);
 	luna::checkLunaLte();
 	luna::applyFsreset();
+	luna::applyLogRotate();
 	luna::gestionKernelPanic();
 }
