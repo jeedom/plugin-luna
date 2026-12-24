@@ -320,6 +320,12 @@ class luna extends eqLogic {
 
 
   public static function cron5() {
+    self::checkWifiDriver();
+    self::refreshStatus();
+  }
+
+  /** Relevé seul, aussi appelé après chaque commande : ne doit jamais réparer le WiFi. */
+  public static function refreshStatus() {
     $eqLogics = eqLogic::byType('luna');
     foreach ($eqLogics as $luna) {
       log::add(__CLASS__, 'debug', 'Pull Cron luna');
@@ -368,6 +374,37 @@ class luna extends eqLogic {
   // }
 
   /* ----- WIFI ----- */
+
+  /**
+   * Recharge le pilote WiFi de la Luna d'usine lorsqu'il plante en boucle.
+   * Le script limite lui-même le nombre d'essais.
+   */
+  public static function checkWifiDriver() {
+    if (self::isNativeImage()) {
+      return;
+    }
+    $resultFile = '/run/luna-wifi-recovery/result';
+    if (is_readable($resultFile)) {
+      log::add(__CLASS__, 'info', trim((string) file_get_contents($resultFile)));
+      shell_exec('sudo rm -f ' . $resultFile);
+    }
+    $script = escapeshellarg(realpath(__DIR__ . '/../../resources/wifi_recovery.sh'));
+    exec('sudo /bin/bash ' . $script . ' check', $output, $status);
+    if ($status === 10) {
+      log::add(__CLASS__, 'warning', __('Pilote WiFi bloqué, rechargement en cours.', __FILE__));
+      // Détaché : l'accès distant peut se couper. Le nom de l'unité interdit deux essais simultanés.
+      exec('sudo systemd-run --collect --unit=luna-wifi-recovery /bin/bash ' . $script . ' repair 2>&1', $launch, $status);
+      if ($status !== 0) {
+        log::add(__CLASS__, 'warning', implode(' ', $launch));
+      }
+    } elseif ($status === 11) {
+      message::add(__CLASS__, __('Le pilote WiFi de la Luna reste bloqué malgré plusieurs rechargements. Redémarrez la box.', __FILE__), '', 'wifiDriver');
+    } elseif ($status === 12) {
+      message::add(__CLASS__, __('La box a redémarré pendant un rechargement du pilote WiFi. Les rechargements automatiques sont suspendus pendant 24 heures. Redémarrez la box si le WiFi reste bloqué.', __FILE__), '', 'wifiDriver');
+    } elseif ($status === 0) {
+      message::removeByPluginLogicalId(__CLASS__, 'wifiDriver');
+    }
+  }
 
   public static function isWificonnected(string $ssid) {
     $safeSsid = escapeshellarg($ssid);
@@ -2211,7 +2248,7 @@ class lunaCmd extends cmd {
       default:
         break;
     }
-    luna::cron5($eqLogic->getId());
+    luna::refreshStatus();
   }
   /*     * **********************Getteur Setteur*************************** */
 }
