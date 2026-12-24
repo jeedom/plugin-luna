@@ -3,12 +3,19 @@
 # chaque scan (rtl8821c_power_on), remplit les journaux du noyau et refuse toute
 # connexion WiFi. Détacher puis rattacher la puce la réinitialise sans redémarrer.
 #
-#   check  : 0 rien à faire, 10 réparation nécessaire, 11 nombre d'essais dépassé
+#   check  : 0 rien à faire, 10 réparation nécessaire, 11 redémarrage nécessaire,
+#            12 essais suspendus après un redémarrage pendant une réparation
 #   repair : à lancer détaché (systemd-run), l'accès distant peut se couper
 export LC_ALL=C
 DRIVER=${DRIVER:-/sys/bus/sdio/drivers/rtl8821cs}
 STATE=${STATE:-/run/luna-wifi-recovery}
 UPTIME=${UPTIME:-/proc/uptime}
+BOOT_ID=${BOOT_ID:-/proc/sys/kernel/random/boot_id}
+# Un pilote figé redémarre la box (kernel.hung_task_panic=1) et vide /run, donc le
+# nombre d'essais. Ce fichier persistant n'existe que pendant une réparation : le
+# retrouver signifie qu'elle ne s'est pas terminée. Aucune heure réelle nécessaire.
+PENDING=${PENDING:-/var/lib/luna-wifi-recovery/pending}
+UNIT=luna-wifi-recovery
 MIN_DELAY=3600
 MAX_PER_DAY=3
 DAY=86400
@@ -49,7 +56,12 @@ now() {
 }
 
 check() {
-    local crash seen="" id t time attempts=0 last=""
+    local crash seen="" id t time attempts=0 last="" pending=""
+    # Réparation en cours : attendre son résultat.
+    systemctl is-active --quiet "$UNIT" && return 0
+    [ -f "$PENDING" ] && pending=$(cat "$PENDING")
+    # Interrompue depuis ce démarrage : l'état de la puce est inconnu.
+    [ -f "$PENDING" ] && [ "$pending" = "$(cat "$BOOT_ID")" ] && return 11
     if ! id=$(chip); then
         # Puce perdue lors d'un rechargement : seul un redémarrage la récupère.
         [ -f "$STATE/lost" ] && return 11
@@ -65,6 +77,8 @@ check() {
     in_use "$id" && return 0
     # Temps depuis le démarrage : insensible aux changements d'heure.
     time=$(now)
+    # Au plus un redémarrage de ce type par 24 heures.
+    [ -f "$PENDING" ] && (( time < DAY )) && return 12
     if [ -f "$STATE/attempts" ]; then
         while read -r t; do
             if (( time - t < DAY )); then
@@ -88,10 +102,20 @@ profiles() {
 }
 
 repair() {
-    local id iface uuid i managed="" before after
+    local id status
     id=$(chip) || return 1
-    mkdir -p "$STATE" || return 1
-    now >> "$STATE/attempts"
+    mkdir -p "$STATE" "$(dirname "$PENDING")" || return 1
+    now >> "$STATE/attempts" || return 1
+    # Sur le disque avant de toucher au pilote, sinon ne rien tenter.
+    cat "$BOOT_ID" > "$PENDING" && sync "$PENDING" "$(dirname "$PENDING")" || return 1
+    reload "$id"
+    status=$?
+    rm -f "$PENDING"
+    return $status
+}
+
+reload() {
+    local id=$1 iface uuid i managed="" before after
     for iface in $(interfaces "$id"); do
         [ "$(iface_state "$iface")" = unmanaged ] || managed="$managed $iface"
     done

@@ -8,7 +8,7 @@
 
 # 24/12/2026
 
-- WiFi : lorsque le pilote de la puce se bloque (erreurs `rtl8821c_power_on` en boucle dans les journaux, aucune connexion possible), il est rechargé automatiquement, sans redémarrer la box. Trois essais au maximum par 24 heures, puis un message invite à redémarrer. Un WiFi connecté ou un hotspot actif n'est jamais interrompu.
+- WiFi : lorsque le pilote de la puce se bloque (erreurs `rtl8821c_power_on` en boucle dans les journaux, aucune connexion possible), il est rechargé automatiquement, sans redémarrer la box. Trois essais au maximum par 24 heures, puis un message invite à redémarrer. Si la box redémarre pendant un essai, les suivants sont suspendus tant qu'elle n'est pas restée allumée 24 heures. Un WiFi connecté ou un hotspot actif n'est jamais interrompu.
 
 # 17/12/2026
 
