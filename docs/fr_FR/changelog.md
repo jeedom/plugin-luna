@@ -6,6 +6,10 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 24/12/2026
+
+- Rotation des logs (onglet Avancé) : la rotation est désormais vérifiée toutes les heures. Elle ne l'était qu'une fois par jour, ce qui laissait le temps aux logs de remplir le disque. La durée et le nombre d'archives du profil s'appliquent aussi aux logs système. Le profil « Lourd » est limité à 1 Go par fichier. Cliquer de nouveau sur *Appliquer* pour en bénéficier sur une box déjà configurée.
+
 # 17/12/2026
 
 - WiFi : le réseau enregistré est de nouveau affiché au chargement de la page. S'il n'est pas détecté lors d'un scan, il reste sélectionné avec la mention « Non détecté lors du scan » au lieu d'être remplacé par le premier réseau de la liste. La sauvegarde est refusée si aucun réseau n'est sélectionné ([#48](https://github.com/jeedom/plugin-luna/issues/48)).

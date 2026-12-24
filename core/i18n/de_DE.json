@@ -117,7 +117,7 @@
         "Configuration du log rotate": "Configuration du log rotate",
         "Niveau de conservation": "Niveau de conservation",
         "Léger (daily - 250M)": "Léger (daily - 250M)",
-        "Lourd (weekly - No limit)": "Lourd (weekly - No limit)",
+        "Lourd (weekly - 1G)": "Lourd (weekly - 1G)",
         "Factory reset par bouton": "Factory reset par bouton",
         "Bouton reset": "Bouton reset",
         "Activer": "Activer",
