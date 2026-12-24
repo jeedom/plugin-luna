@@ -325,7 +325,7 @@ class luna extends eqLogic {
   }
 
   /** Relevé seul, aussi appelé après chaque commande : ne doit jamais réparer le WiFi. */
-  private static function refreshStatus() {
+  public static function refreshStatus() {
     $eqLogics = eqLogic::byType('luna');
     foreach ($eqLogics as $luna) {
       log::add(__CLASS__, 'debug', 'Pull Cron luna');
@@ -2248,7 +2248,7 @@ class lunaCmd extends cmd {
       default:
         break;
     }
-    self::refreshStatus();
+    luna::refreshStatus();
   }
   /*     * **********************Getteur Setteur*************************** */
 }
