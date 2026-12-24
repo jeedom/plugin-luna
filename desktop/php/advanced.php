@@ -49,7 +49,7 @@ $batteryPourcentage = luna::batteryPourcentage();
         <select class="eqLogicAttr roundedLeft form-control" id="logRotate" data-l1key="configuration" data-l2key="logRotate">
           <option value=""></option>
           <option value="light">{{Léger (daily - 250M)}}</option>
-          <option value="heavy">{{Lourd (weekly - No limit)}}</option>
+          <option value="heavy">{{Lourd (weekly - 1G)}}</option>
         </select><br>
         <span class="input-group-btn">
           <a class="btn btn-success pull-right" id="applyLogRotate"><i class="fas fa-check-circle icon-white"></i> {{Appliquer}}</a>

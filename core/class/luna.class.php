@@ -1664,16 +1664,21 @@ class luna extends eqLogic {
     return true;
   }
 
-  public static function applyLogRotate($type) {
+  /**
+   * Without type (plugin install and update), apply the saved profile again, or
+   * "light" when none was chosen, so that every box is protected.
+   */
+  public static function applyLogRotate($type = "") {
     $eqLogic = eqLogic::byLogicalId('wifi', __CLASS__);
-    if (is_object($eqLogic)) {
-      $eqLogic->setConfiguration('logRotate', $type);
-      $eqLogic->save(true);
+    $automatic = ($type == "");
+    if ($automatic) {
+      $type = is_object($eqLogic) ? $eqLogic->getConfiguration('logRotate', 'light') : 'light';
+      if (!in_array($type, array('light', 'heavy'), true)) {
+        $type = 'light';
+      }
     }
-    $src  = __DIR__ . '/../../resources/logrotate.conf';
-    $dest = '/etc/logrotate.conf';
-    shell_exec("sudo cp " . escapeshellarg($src) . " " . escapeshellarg($dest));
-
+    // Validate before touching /etc/logrotate.conf: an unknown type used to leave
+    // the template placeholders (var.periodrotate...) in place and break logrotate.
     switch ($type) {
       case 'light':
         $newValues = [
@@ -1683,15 +1688,25 @@ class luna extends eqLogic {
         ];
         break;
       case 'heavy':
+        // Always keep a size cap: without it a log flood (e.g. kernel WiFi driver
+        // traces) fills the disk before the weekly rotation.
         $newValues = [
           'var.periodrotate' => 'weekly',
           'var.periodbacklog' => '4',
-          'var.maxlogsize' => '# maxsize 250M'
+          'var.maxlogsize' => 'maxsize 1G'
         ];
         break;
       default:
         return false;
     }
+
+    if (is_object($eqLogic)) {
+      $eqLogic->setConfiguration('logRotate', $type);
+      $eqLogic->save(true);
+    }
+    $src  = __DIR__ . '/../../resources/logrotate.conf';
+    $dest = '/etc/logrotate.conf';
+    shell_exec("sudo cp " . escapeshellarg($src) . " " . escapeshellarg($dest));
     foreach ($newValues as $var => $value) {
       $cmd = sprintf(
         "sudo sed -i 's|%s|%s|g' %s",
@@ -1701,9 +1716,54 @@ class luna extends eqLogic {
       );
       shell_exec($cmd);
     }
-    shell_exec("sudo mv /etc/cron.daily/logrotate /etc/cron.hourly");
-    shell_exec("sudo /usr/sbin/logrotate -f /etc/logrotate.conf &");
+
+    // Directives set inside /etc/logrotate.d/rsyslog override the global ones.
+    // Debian ships "weekly" and "rotate 4" there, so the period and backlog of the
+    // profile never applied to syslog, kern.log, messages... Remove them, along with
+    // any size limit added by hand, so that the profile fully applies.
+    $rsyslog = '/etc/logrotate.d/rsyslog';
+    if (file_exists($rsyslog)) {
+      shell_exec("sudo sed -i -E '/^[[:space:]]*(hourly|daily|weekly|monthly|yearly|rotate|size|minsize|maxsize)([[:space:]]|$)/d' " . escapeshellarg($rsyslog));
+    }
+
+    self::setLogRotateHourly();
+    // Force the rotation only on user request: at each plugin update it would
+    // needlessly drop archives. Oversized logs are rotated in both cases.
+    shell_exec('sudo /usr/sbin/logrotate ' . ($automatic ? '' : '-f ') . '/etc/logrotate.conf > /dev/null 2>&1 &');
     return true;
+  }
+
+  /**
+   * Run logrotate every hour so that "maxsize" is checked often enough.
+   * On Debian with systemd, /etc/cron.daily/logrotate exits immediately
+   * ("skip in favour of systemd timer"), so moving it to cron.hourly has no
+   * effect: the systemd timer itself must be made hourly.
+   */
+  private static function setLogRotateHourly() {
+    if (is_dir('/run/systemd/system')) {
+      $tmp = jeedom::getTmpFolder(__CLASS__) . '/logrotate-timer-hourly.conf';
+      file_put_contents($tmp, "[Timer]\nOnCalendar=\nOnCalendar=hourly\nAccuracySec=1m\nPersistent=true\n");
+      shell_exec('sudo mkdir -p /etc/systemd/system/logrotate.timer.d');
+      shell_exec('sudo cp ' . escapeshellarg($tmp) . ' /etc/systemd/system/logrotate.timer.d/luna-hourly.conf');
+      shell_exec('sudo chmod 644 /etc/systemd/system/logrotate.timer.d/luna-hourly.conf');
+      unlink($tmp);
+      shell_exec('sudo systemctl daemon-reload');
+      shell_exec('sudo systemctl enable logrotate.timer > /dev/null 2>&1');
+      shell_exec('sudo systemctl restart logrotate.timer');
+      // Remove the cron.hourly entry left by older fixes: either the Debian daily
+      // script (no-op under systemd) or a broken one-line "#!/bin/sh /usr/sbin/logrotate ..."
+      shell_exec('sudo rm -f /etc/cron.hourly/logrotate');
+      return;
+    }
+    if (file_exists('/etc/cron.daily/logrotate')) {
+      shell_exec('sudo mv -f /etc/cron.daily/logrotate /etc/cron.hourly/logrotate');
+    } else {
+      $tmp = jeedom::getTmpFolder(__CLASS__) . '/logrotate-cron-hourly';
+      file_put_contents($tmp, "#!/bin/sh\n/usr/sbin/logrotate /etc/logrotate.conf\n");
+      shell_exec('sudo cp ' . escapeshellarg($tmp) . ' /etc/cron.hourly/logrotate');
+      unlink($tmp);
+    }
+    shell_exec('sudo chmod 755 /etc/cron.hourly/logrotate');
   }
 
   public static function applyFsreset($type = "") {
