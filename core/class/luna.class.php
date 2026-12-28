@@ -529,6 +529,61 @@ class luna extends eqLogic {
     shell_exec('sudo nmcli con modify uuid ' . $_uuid . ' connection.autoconnect-retries 0 connection.auth-retries 0 connection.multi-connect 3');
   }
 
+  /**
+   * Réseau mixte WPA2/WPA3 : NetworkManager y crée un profil WPA3 seul, que la
+   * puce de la Luna d'usine ne sait pas utiliser (coupée juste après l'association).
+   */
+  private static function needsWpa2($_ssid) {
+    if (self::isNativeImage()) {
+      return false;
+    }
+    $wpa2 = false;
+    $wpa3 = false;
+    $scan = (string) shell_exec('sudo env LC_ALL=C.UTF-8 nmcli --escape no -t -f SECURITY,SSID dev wifi list');
+    foreach (explode("\n", $scan) as $line) {
+      $network = explode(':', $line, 2);
+      if (count($network) !== 2 || $network[1] !== (string) $_ssid) {
+        continue;
+      }
+      $security = explode(' ', $network[0]);
+      // Un réseau d'entreprise (802.1X) n'utilise pas de clé partagée.
+      if (in_array('802.1X', $security)) {
+        return false;
+      }
+      $wpa2 = $wpa2 || in_array('WPA2', $security);
+      $wpa3 = $wpa3 || in_array('WPA3', $security);
+    }
+    return $wpa2 && $wpa3;
+  }
+
+  private static function saveWpa2Profile($_ssid, $_password, $_interface) {
+    $security = ' wifi-sec.key-mgmt wpa-psk wifi-sec.psk ' . self::shellQuote($_password);
+    $uuid = self::wifiProfile($_ssid, $_interface);
+    if ($uuid !== null) {
+      shell_exec('sudo nmcli con modify uuid ' . $uuid . $security);
+      return;
+    }
+    $ssid = self::shellQuote($_ssid);
+    shell_exec('sudo nmcli con add type wifi con-name ' . $ssid . ' ifname ' . $_interface . ' ssid ' . $ssid . $security);
+  }
+
+  /** Repasse en WPA2 les profils WPA3 non connectés d'un réseau mixte. */
+  public static function repairWpa3Profiles($_ssid) {
+    $blocked = array();
+    foreach (self::wifiProfiles($_ssid) as $uuid => $profile) {
+      if (!$profile['active'] && trim((string) shell_exec('nmcli -g 802-11-wireless-security.key-mgmt con show uuid ' . $uuid)) === 'sae') {
+        $blocked[] = $uuid;
+      }
+    }
+    if (count($blocked) === 0 || !self::needsWpa2($_ssid)) {
+      return;
+    }
+    foreach ($blocked as $uuid) {
+      shell_exec('sudo nmcli con modify uuid ' . $uuid . ' wifi-sec.key-mgmt wpa-psk');
+      log::add(__CLASS__, 'info', 'WiFi ' . $_ssid . ' : WPA3 -> WPA2');
+    }
+  }
+
   public static function saveWifi($data, $interface = 1) {
     $device = $interface - 1;
     log::add(__CLASS__, 'info', '┌──────────▶︎ :fg-success: Sauvegarde du WiFi :/fg: ◀︎───────────' . json_encode($data));
@@ -560,7 +615,11 @@ class luna extends eqLogic {
         throw new Exception(__('Aucun réseau WiFi sélectionné', __FILE__));
       }
       log::add(__CLASS__, 'debug', 'save wifi >> ' . $wifiSsid);
-      shell_exec('sudo nmcli dev wifi connect ' . self::shellQuote($wifiSsid) . ' password ' . self::shellQuote($wifiPassword));
+      if (self::needsWpa2($wifiSsid)) {
+        self::saveWpa2Profile($wifiSsid, $wifiPassword, 'wlan' . $device);
+      } else {
+        shell_exec('sudo nmcli dev wifi connect ' . self::shellQuote($wifiSsid) . ' password ' . self::shellQuote($wifiPassword));
+      }
       // NetworkManager peut nommer le profil « SSID 1 » : le retrouver par son SSID, jamais par son nom.
       $uuid = self::wifiProfile($wifiSsid, 'wlan' . $device);
       if ($uuid === null) {

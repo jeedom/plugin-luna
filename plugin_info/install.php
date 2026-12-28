@@ -135,6 +135,7 @@ function luna_update() {
 			foreach (array_keys(luna::wifiProfiles($ssid)) as $uuid) {
 				luna::keepWifiRetrying($uuid);
 			}
+			luna::repairWpa3Profiles($ssid);
 		}
 	}
 	luna::mountSD();
