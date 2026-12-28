@@ -20,6 +20,8 @@
  * affiché et sélectionné avec la mention « Non détecté » au lieu d'être remplacé
  * par le premier réseau de la liste.
  * networks = null : pas encore de scan (chargement de la page), le réseau enregistré est affiché seul.
+ * Les options sont créées avec new Option() : $('<option>', { value: ... }) appellerait la fonction
+ * value() du core Jeedom, qui ignore les options, et le libellé complet serait enregistré comme SSID.
  */
 function setWifiSsidOptions(interface, networks, saved) {
   var select = $('.eqLogicAttr[data-l1key=configuration][data-l2key=wifi' + interface + 'Ssid]')
@@ -29,15 +31,15 @@ function setWifiSsidOptions(interface, networks, saved) {
   select.data('savedSsid', saved)
   select.empty()
   if (saved === '') {
-    select.append($('<option>', { value: '' }).text('{{Sélectionnez un réseau}}'))
+    select.append(new Option('{{Sélectionnez un réseau}}', ''))
   } else if (networks === null) {
-    select.append($('<option>', { value: saved }).text(saved))
+    select.append(new Option(saved, saved))
   } else if (!Object.prototype.hasOwnProperty.call(networks, saved)) {
-    select.append($('<option>', { value: saved }).text(saved + ' - {{Non détecté lors du scan}}'))
+    select.append(new Option(saved + ' - {{Non détecté lors du scan}}', saved))
   }
   for (var ssid in networks) {
     var network = networks[ssid]
-    select.append($('<option>', { value: ssid }).text(network['ssid'] + ' - Signal : ' + network['signal'] + ' Canal : ' + network['channel'] + ' Sécurité - ' + network['security']))
+    select.append(new Option(network['ssid'] + ' - Signal : ' + network['signal'] + ' Canal : ' + network['channel'] + ' Sécurité - ' + network['security'], ssid))
   }
   select.val(saved)
 }

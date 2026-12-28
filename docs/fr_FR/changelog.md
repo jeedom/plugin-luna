@@ -8,6 +8,7 @@
 
 # 28/12/2026
 
+- WiFi : la connexion à un réseau choisi dans la liste fonctionne de nouveau. Depuis la version du 17/12/2026, le libellé affiché (signal, canal, sécurité) était enregistré à la place du nom du réseau et la Luna ne se connectait pas. Sur la Luna d'usine, le nom enregistré est corrigé à la mise à jour du plugin. Il faut ensuite sauvegarder de nouveau le WiFi.
 - WiFi : la Luna d'usine se connecte désormais aux routeurs réglés en WPA2/WPA3, fréquents sur les box récentes. Le plugin créait un profil en WPA3 seul, qui ne se connectait jamais. Ces profils sont corrigés à la mise à jour du plugin lorsque le réseau est à portée.
 - WiFi : les réglages du réseau (reconnexion sans limite d'essais, IP fixe, DNS) s'appliquent désormais au bon profil. Ils étaient ignorés lorsque NetworkManager avait nommé le profil « SSID 1 ». La mise à jour du plugin corrige la reconnexion des profils existants. Une IP fixe ou un DNS ignoré est à sauvegarder de nouveau dans l'onglet WiFi.
 

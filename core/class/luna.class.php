@@ -482,6 +482,11 @@ class luna extends eqLogic {
     return "'" . str_replace("'", "'\\''", (string) $_value) . "'";
   }
 
+  /** Retire le libellé de la liste des réseaux, enregistré à la place du SSID par une version précédente. */
+  public static function cleanSsid($_ssid) {
+    return preg_replace('/ - (Signal : \d* Canal : \d* Sécurité - .*|Non détecté lors du scan)$/su', '', (string) $_ssid);
+  }
+
   /**
    * Profils WiFi client d'un réseau : UUID => interface, actif, dernière connexion.
    */
@@ -591,7 +596,7 @@ class luna extends eqLogic {
     $stateWifi = $data[0]['configuration']['wifi' . $interface . 'Enabled'];
     $wifiMode = $data[0]['configuration']['wifi' . $interface . 'Mode'];
     $typeAdressage = $data[0]['configuration']['wifi' . $interface . 'TypeAdressage'];
-    $wifiSsid = $data[0]['configuration']['wifi' . $interface . 'Ssid'];
+    $wifiSsid = self::cleanSsid($data[0]['configuration']['wifi' . $interface . 'Ssid']);
     $wifiPassword = $data[0]['configuration']['wifi' . $interface . 'Password'];
     $wifiIp = $data[0]['configuration']['wifi' . $interface . 'ip'];
     $wifiMask = $data[0]['configuration']['wifi' . $interface . 'mask'];
