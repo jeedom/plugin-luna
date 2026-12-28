@@ -8,6 +8,7 @@
 
 # 28/12/2026
 
+- WiFi : la Luna d'usine se connecte désormais aux routeurs réglés en WPA2/WPA3, fréquents sur les box récentes. Le plugin créait un profil en WPA3 seul, qui ne se connectait jamais. Ces profils sont corrigés à la mise à jour du plugin lorsque le réseau est à portée.
 - WiFi : les réglages du réseau (reconnexion sans limite d'essais, IP fixe, DNS) s'appliquent désormais au bon profil. Ils étaient ignorés lorsque NetworkManager avait nommé le profil « SSID 1 ». La mise à jour du plugin corrige la reconnexion des profils existants. Une IP fixe ou un DNS ignoré est à sauvegarder de nouveau dans l'onglet WiFi.
 
 # 24/12/2026
