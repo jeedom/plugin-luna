@@ -6,6 +6,10 @@
 >
 >Pour rappel s'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 28/12/2026
+
+- WiFi : les réglages du réseau (reconnexion sans limite d'essais, IP fixe, DNS) s'appliquent désormais au bon profil. Ils étaient ignorés lorsque NetworkManager avait nommé le profil « SSID 1 ». La mise à jour du plugin corrige la reconnexion des profils existants. Une IP fixe ou un DNS ignoré est à sauvegarder de nouveau dans l'onglet WiFi.
+
 # 24/12/2026
 
 - WiFi : lorsque le pilote de la puce se bloque (erreurs `rtl8821c_power_on` en boucle dans les journaux, aucune connexion possible), il est rechargé automatiquement, sans redémarrer la box. Trois essais au maximum par 24 heures, puis un message invite à redémarrer. Si la box redémarre pendant un essai, les suivants sont suspendus tant qu'elle n'est pas restée allumée 24 heures. Un WiFi connecté ou un hotspot actif n'est jamais interrompu.

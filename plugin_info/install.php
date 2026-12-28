@@ -132,9 +132,9 @@ function luna_update() {
 	for ($i = 1; $i < 3; $i++) {
 		if ($ssid = $eqLogic->getConfiguration('wifi' . $i . 'Ssid', null)) {
 			log::add('luna', 'debug', 'Update wifi' . $i . 'Ssid : ' . $ssid);
-			shell_exec('sudo nmcli con modify "' . $ssid . '" connection.autoconnect-retries 0');
-			shell_exec('sudo nmcli con modify "' . $ssid . '" connection.multi-connect 3');
-			shell_exec('sudo nmcli con modify "' . $ssid . '" connection.auth-retries 0');
+			foreach (array_keys(luna::wifiProfiles($ssid)) as $uuid) {
+				luna::keepWifiRetrying($uuid);
+			}
 		}
 	}
 	luna::mountSD();
