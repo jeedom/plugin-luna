@@ -477,6 +477,58 @@ class luna extends eqLogic {
     return $return;
   }
 
+  // escapeshellarg() supprime les caractères accentués quand PHP tourne en locale C.
+  private static function shellQuote($_value) {
+    return "'" . str_replace("'", "'\\''", (string) $_value) . "'";
+  }
+
+  /**
+   * Profils WiFi client d'un réseau : UUID => interface, actif, dernière connexion.
+   */
+  public static function wifiProfiles($_ssid) {
+    $return = array();
+    if (trim((string) $_ssid) === '') {
+      return $return;
+    }
+    $nmcli = 'LC_ALL=C.UTF-8 nmcli --escape no ';
+    $list = (string) shell_exec($nmcli . '-t -f UUID,TYPE,ACTIVE,TIMESTAMP con show');
+    foreach (explode("\n", trim($list)) as $line) {
+      $profile = explode(':', $line);
+      if (count($profile) !== 4 || $profile[1] !== '802-11-wireless' || !preg_match('/^[0-9a-f-]{36}$/', $profile[0])) {
+        continue;
+      }
+      $detail = explode("\n", (string) shell_exec($nmcli . '-g 802-11-wireless.ssid,802-11-wireless.mode,connection.interface-name con show uuid ' . $profile[0]));
+      if ($detail[0] !== (string) $_ssid || (isset($detail[1]) && $detail[1] === 'ap')) {
+        continue;
+      }
+      $return[$profile[0]] = array(
+        'interface' => isset($detail[2]) ? $detail[2] : '',
+        'active' => ($profile[2] === 'yes'),
+        'timestamp' => (int) $profile[3]
+      );
+    }
+    return $return;
+  }
+
+  /** Le profil actif d'abord, puis celui de l'interface, puis le dernier utilisé. */
+  private static function wifiProfile($_ssid, $_interface) {
+    $best = null;
+    $bestRank = null;
+    foreach (self::wifiProfiles($_ssid) as $uuid => $profile) {
+      $rank = array($profile['active'], $profile['interface'] === $_interface, $profile['timestamp']);
+      if ($bestRank === null || $rank > $bestRank) {
+        $best = $uuid;
+        $bestRank = $rank;
+      }
+    }
+    return $best;
+  }
+
+  /** Reconnexion sans limite d'essais, par exemple après une coupure du routeur. */
+  public static function keepWifiRetrying($_uuid) {
+    shell_exec('sudo nmcli con modify uuid ' . $_uuid . ' connection.autoconnect-retries 0 connection.auth-retries 0 connection.multi-connect 3');
+  }
+
   public static function saveWifi($data, $interface = 1) {
     $device = $interface - 1;
     log::add(__CLASS__, 'info', '┌──────────▶︎ :fg-success: Sauvegarde du WiFi :/fg: ◀︎───────────' . json_encode($data));
@@ -507,32 +559,32 @@ class luna extends eqLogic {
       if (trim((string) $wifiSsid) === '') {
         throw new Exception(__('Aucun réseau WiFi sélectionné', __FILE__));
       }
-      $escpadedWifiSsid = escapeshellarg($wifiSsid);
-      $escpadedWifiSsid = $wifiSsid;
-      log::add(__CLASS__, 'debug', 'save wifi >>bbbb' . $escpadedWifiSsid);
-      $connect = shell_exec('sudo nmcli dev wifi connect "' . $escpadedWifiSsid . '" password "' . $wifiPassword . '"');
+      log::add(__CLASS__, 'debug', 'save wifi >> ' . $wifiSsid);
+      shell_exec('sudo nmcli dev wifi connect ' . self::shellQuote($wifiSsid) . ' password ' . self::shellQuote($wifiPassword));
+      // NetworkManager peut nommer le profil « SSID 1 » : le retrouver par son SSID, jamais par son nom.
+      $uuid = self::wifiProfile($wifiSsid, 'wlan' . $device);
+      if ($uuid === null) {
+        log::add(__CLASS__, 'error', __('Aucun profil WiFi trouvé pour le réseau :', __FILE__) . ' ' . $wifiSsid);
+        return $return;
+      }
+      $modify = 'sudo nmcli con modify uuid ' . $uuid . ' ';
       //https://wiki.ubuntu.com/DebuggingNetworkManager/ReasonCodes
-      log::add(__CLASS__, 'debug', 'save wifi');
-      shell_exec('sudo nmcli con down "' . $escpadedWifiSsid . '"');
-      shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '"  ifname wlan' . $device);
+      shell_exec('sudo nmcli con down uuid ' . $uuid);
+      shell_exec($modify . 'connection.interface-name wlan' . $device);
       if ($typeAdressage == 'dhcp') {
-        shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" ipv4.method auto');
+        shell_exec($modify . 'ipv4.method auto');
         if ($wifiDnsOpt != "") {
-          shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" ipv4.ignore-auto-dns yes');
-          shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" ipv4.dns ' . $wifiDnsOpt);
+          shell_exec($modify . 'ipv4.ignore-auto-dns yes');
+          shell_exec($modify . 'ipv4.dns ' . self::shellQuote($wifiDnsOpt));
         } else {
-          shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" ipv4.ignore-auto-dns no');
+          shell_exec($modify . 'ipv4.ignore-auto-dns no');
         }
       } else {
-        shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '"  ipv4.addresses ' . luna::convertIP($wifiIp, $wifiMask) . ' ipv4.gateway ' . $wifiRouter . ' ipv4.dns ' . $wifiDns . ' ipv4.method manual');
-        shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '"  ifname wlan' . $device);
+        shell_exec($modify . 'ipv4.addresses ' . self::shellQuote(luna::convertIP($wifiIp, $wifiMask)) . ' ipv4.gateway ' . self::shellQuote($wifiRouter) . ' ipv4.dns ' . self::shellQuote($wifiDns) . ' ipv4.method manual');
       }
-      shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" connection.autoconnect yes');
-      shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" connection.autoconnect-priority 100');
-      shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" connection.autoconnect-retries 0');
-      shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" connection.multi-connect 3');
-      shell_exec('sudo nmcli con modify "' . $escpadedWifiSsid . '" connection.auth-retries 0');
-      shell_exec('sudo nmcli con up "' . $escpadedWifiSsid . '"');
+      shell_exec($modify . 'connection.autoconnect yes connection.autoconnect-priority 100');
+      self::keepWifiRetrying($uuid);
+      shell_exec('sudo nmcli con up uuid ' . $uuid);
       sleep(5);
     } else if ($wifiMode == "hotspot") {
       log::add(__CLASS__, 'info', '┌──────────▶︎ :fg-success: Sauvegarde du WiFi Hotspot:/fg: ◀︎───────────');
