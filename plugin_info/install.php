@@ -131,6 +131,12 @@ function luna_update() {
 	}
 	for ($i = 1; $i < 3; $i++) {
 		if ($ssid = $eqLogic->getConfiguration('wifi' . $i . 'Ssid', null)) {
+			$cleanSsid = luna::cleanSsid($ssid);
+			if ($cleanSsid !== $ssid) {
+				$ssid = $cleanSsid;
+				$eqLogic->setConfiguration('wifi' . $i . 'Ssid', $ssid);
+				$eqLogic->save(true);
+			}
 			log::add('luna', 'debug', 'Update wifi' . $i . 'Ssid : ' . $ssid);
 			foreach (array_keys(luna::wifiProfiles($ssid)) as $uuid) {
 				luna::keepWifiRetrying($uuid);
